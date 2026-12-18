@@ -31,6 +31,7 @@ export function empty() {
     replyIds: 0,
     signs: 0,
     badges: 0,
+    warnings: 0,
     cards: 0,
     owners: 0,
     sessions: 0,

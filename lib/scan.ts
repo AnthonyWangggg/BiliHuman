@@ -1,5 +1,6 @@
 import { author, empty, member, uid } from "./data";
 import { area } from "./sites";
+import { platformWarning } from "./evidence";
 
 function linkId(row: Element) {
   for (const link of row.querySelectorAll<HTMLAnchorElement>(
@@ -33,6 +34,11 @@ export function scan() {
     return result;
   }
   if (page === "空间") {
+    result.warnings = Number(
+      platformWarning(
+        document.querySelector(".space-notice .space-notice-text")?.textContent,
+      ),
+    );
     result.profile = Number(!!author(location.href));
     result.bio = Number(
       !!document

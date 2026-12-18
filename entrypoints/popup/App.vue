@@ -3,7 +3,6 @@ import { computed, ref, onMounted, onUnmounted } from "vue";
 import Whale from "./Whale.vue";
 import {
   defaults,
-  api,
   listChange,
   classify,
   assess,
@@ -36,75 +35,38 @@ const preview = computed(() => {
     : "放行";
   return { ...verdict, action };
 });
-const looking = ref(false);
-async function lookupName(id: string) {
-  looking.value = true;
-  try {
-    if (!(await browser.permissions.request({ origins: [api] }))) {
-      note.value = "未授权查询昵称";
-      return;
-    }
-    const res = await fetch(
-      "https://api.bilibili.com/x/web-interface/card?mid=" + id,
-      {
-        credentials: "omit",
-        redirect: "error",
-        referrerPolicy: "no-referrer",
-        signal: AbortSignal.timeout(6000),
-      },
-    );
-    const card = (await res.json())?.data?.card;
-    if (
-      !res.ok ||
-      uid(card?.mid) !== id ||
-      typeof card.name !== "string" ||
-      !card.name.trim()
-    )
-      throw Error();
-    if ([...cfg.value.allow, ...cfg.value.block].includes(id))
-      await browser.storage.local.set({
-        ["name:" + id]: card.name.trim().slice(0, 48),
-      });
-    note.value = "昵称已更新";
-  } catch {
-    note.value = "暂时无法读取昵称，请稍后重试";
-  } finally {
-    looking.value = false;
-  }
-}
 const options = [
   ["comments", "评论与回复"],
   ["videos", "首页、搜索和相关推荐"],
   ["labels", "显示未命中的标签"],
   ["mixed", "人机混合运营也参与过滤"],
+  ["remember", "跨页记录评论特征（7 天）"],
 ] as const;
 async function clearCache() {
-  await browser.storage.local.remove("cache");
+  await browser.storage.local.remove(["cache", "history", "profiles"]);
 }
 async function reload() {
   cfg.value = await settings();
   names.value = (await browser.storage.local.get(
     [...cfg.value.allow, ...cfg.value.block].map((id) => "name:" + id),
   )) as Record<string, string>;
-  cached.value = Object.keys(
-    (await browser.storage.local.get("cache")).cache ?? {},
-  ).length;
+  const data = await browser.storage.local.get([
+    "cache",
+    "profiles",
+    "history",
+  ]);
+  cached.value = new Set(
+    Object.values(data).flatMap((records) => Object.keys(records ?? {})),
+  ).size;
 }
 async function save(patch: Partial<Settings>) {
   await browser.storage.local.set(JSON.parse(JSON.stringify(patch)));
+  if (patch.remember === false) await browser.storage.local.remove("history");
   await reload();
 }
 async function query(mode: string) {
   note.value = "";
-  if (
-    mode !== "passive" &&
-    !(await browser.permissions.request({ origins: [api] }))
-  ) {
-    note.value = "未授权，已保留原模式";
-    return;
-  }
   await save({ mode });
-  if (mode === "passive") await browser.permissions.remove({ origins: [api] });
 }
 async function change(kind: "allow" | "block" | "remove", value = input.value) {
   const ids = value.trim().split(/[\s,，]+/);
@@ -156,7 +118,7 @@ onUnmounted(() => {
       <Whale :sleep="!cfg.enabled" />
       <div>
         <h1>BiliHuman</h1>
-        <small>含人量检测器 · 0.1.1 α</small>
+        <small>含人量检测器 · 0.2.0 β</small>
       </div>
       <button
         class="power"
@@ -241,12 +203,15 @@ onUnmounted(() => {
           }}</small
         >
       </details>
-      <p>规则值不代表真人概率。未明确声明运营方式时显示未知，默认放行。</p>
+      <p>
+        参考空间提示、签名和评论行为。仅高置信度参与自动过滤，分值不代表真人概率。
+      </p>
     </section>
     <section v-if="tab === '名单'">
       <b>批量管理 UID</b>
       <p>
-        输入数字 UID，用逗号或空格分隔。新操作会替换原名单归属，仅在本机生效。
+        输入数字 UID，用逗号或空格分隔。新操作会替换原名单归属，缺失昵称将自动向
+        B 站查询。
       </p>
       <textarea v-model="input" placeholder="例如 12345，67890"></textarea>
       <nav>
@@ -261,18 +226,10 @@ onUnmounted(() => {
         <div class="flex account" v-for="id in cfg[key]" :key="id">
           <div>
             <b :title="names['name:' + id]">{{
-              names["name:" + id] || "昵称待获取"
-            }}</b
-            ><small>UID {{ id }}</small>
+              names["name:" + id] || "自动获取中"
+            }}</b><small>UID {{ id }}</small>
           </div>
-          <button
-            v-if="!names['name:' + id]"
-            :disabled="looking"
-            title="向 B 站查询该 UID 的公开昵称"
-            @click="lookupName(id)"
-          >
-            查昵称
-          </button>
+
           <button @click="change('remove', id)">移除</button>
         </div>
         <p v-if="!cfg[key].length">暂无账号</p>
@@ -280,6 +237,10 @@ onUnmounted(() => {
     </section>
     <section v-if="tab === '设置'">
       <b>公开资料查询</b>
+      <p>
+        打开个人空间后，B 站疑似 AI 提示会同步到评论和视频，有效期 24
+        小时。评论特征在本机参与 7 天内的重复行为分析。名单昵称独立自动补全。
+      </p>
       <p>
         手动模式点击标签后查询。智能模式遇到可疑签名或认证候选时自动查询，最多每
         30 秒一次。两者均向 B 站发送 UID，不带登录凭据。
@@ -312,7 +273,9 @@ onUnmounted(() => {
         </select></label
       >
       <div class="flex">
-        资料缓存 · {{ cached }} 条<button @click="clearCache">清空缓存</button>
+        缓存账号 · {{ cached }} 个<button @click="clearCache">
+          清空资料和行为
+        </button>
       </div>
     </section>
     <section v-if="tab === '检测'">
@@ -325,6 +288,7 @@ onUnmounted(() => {
             ['楼中楼 UID', stats.replyIds, stats.replies],
             ['视频作者 UID', stats.owners, stats.cards],
             ['认证候选', stats.badges],
+            ['空间疑似 AI 提示', stats.warnings],
             ['空间视频链接', stats.posts],
             ['会话 UID 候选', stats.contacts, stats.sessions],
           ]"

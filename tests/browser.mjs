@@ -220,6 +220,9 @@ try {
     await popup.locator("textarea").fill("101");
     await popup.getByText("加入白名单").click();
     await p.locator(".video-page-card-small").waitFor();
+    await popup.evaluate(() =>
+      chrome.storage.local.set({ "name:303": "合成用户" }),
+    );
     await popup.locator("textarea").fill("202,303");
     await popup.getByText("加入黑名单").click();
     await popup.getByText("测试用户").waitFor({ timeout: 5000 });

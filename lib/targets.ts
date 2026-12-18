@@ -1,6 +1,7 @@
 import { author, uid } from "./data";
 import { area } from "./sites";
 import type { Signal } from "./rules";
+import { validSample, type Sample } from "./evidence";
 export interface Target {
   el: HTMLElement;
   id: string;
@@ -9,14 +10,16 @@ export interface Target {
   video?: boolean;
   thread?: HTMLElement;
   name?: string;
+  sample?: Sample;
 }
 function identity(el: Element) {
-  let result: { id: string; signal: Signal; name?: string } | undefined;
+  let result:
+    { id: string; signal: Signal; name?: string; sample?: Sample } | undefined;
   function receive(e: Event) {
     const raw = (e as CustomEvent).detail;
-    if (typeof raw !== "string" || raw.length > 384) return;
+    if (typeof raw !== "string" || raw.length > 640) return;
     try {
-      const [id, s, name] = JSON.parse(raw);
+      const [id, s, name, sample] = JSON.parse(raw);
       if (
         typeof id === "string" &&
         uid(id) &&
@@ -25,6 +28,7 @@ function identity(el: Element) {
         result = {
           id,
           signal: s,
+          sample: validSample(sample) ? sample : undefined,
           name: typeof name === "string" ? name.trim().slice(0, 48) : undefined,
         };
     } catch {}

@@ -7,14 +7,20 @@ it("permission, mode, throttling, data minimisation and failure fallback", async
   let permission = false;
   vi.stubGlobal("defineBackground", (fn: () => void) => fn());
   vi.stubGlobal("browser", {
+    alarms: { onAlarm: { addListener: vi.fn() } },
     storage: {
+      onChanged: { addListener: vi.fn() },
       local: {
         get: async () => ({ ...state }),
         set: async (patch: object) => Object.assign(state, patch),
       },
     },
     permissions: { contains: async () => permission },
-    runtime: { onMessage: { addListener: (fn: any) => (listener = fn) } },
+    runtime: {
+      onStartup: { addListener: vi.fn() },
+      onInstalled: { addListener: vi.fn() },
+      onMessage: { addListener: (fn: any) => (listener = fn) },
+    },
   });
   const fetcher = vi.fn(async () => ({
     ok: true,

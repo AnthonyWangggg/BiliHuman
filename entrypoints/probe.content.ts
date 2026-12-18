@@ -1,6 +1,7 @@
 import { classify } from "../lib/rules";
 import { member } from "../lib/data";
 import { scan } from "../lib/scan";
+import { sample } from "../lib/evidence";
 export default defineContentScript({
   matches: [
     "https://www.bilibili.com/*",
@@ -30,6 +31,7 @@ export default defineContentScript({
                 typeof el.data?.member?.uname === "string"
                   ? el.data.member.uname.trim().slice(0, 48)
                   : "",
+                sample(el.data, location.pathname),
               ]),
             }),
           );

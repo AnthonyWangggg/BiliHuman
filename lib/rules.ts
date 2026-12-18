@@ -1,4 +1,5 @@
 import { uid } from "./data";
+import { evaluate, type Sample } from "./evidence";
 export const defaults = {
   enabled: true,
   action: "fold",
@@ -8,6 +9,7 @@ export const defaults = {
   videos: true,
   labels: true,
   mixed: false,
+  remember: true,
   theme: "auto",
   allow: [] as string[],
   block: [] as string[],
@@ -17,7 +19,9 @@ export const api = "https://api.bilibili.com/*";
 export type Signal = "auto" | "mixed" | "hint" | "badge" | "none";
 export function classify(sign: unknown, badge = false): Signal {
   const s =
-    typeof sign === "string" ? sign.normalize("NFKC").trim().slice(0, 512) : "";
+    typeof sign === "string"
+      ? sign.normalize("NFKC").trim().slice(0, 512).replace(/\s+/g, "")
+      : "";
   if (
     !/不|非|拒|反对|禁止|不是|并未|[?？]|曾经|以前|停止|取消|测试|模拟|假装|模仿|扮演|教程|示例|「|“|"/.test(
       s,
@@ -37,17 +41,21 @@ export function classify(sign: unknown, badge = false): Signal {
       return "mixed";
   }
   if (badge) return "badge";
-  return /智能体|自动回复|AI.{0,6}运营|AI机器人/i.test(s) ? "hint" : "none";
+  return !/不|非|拒|反对|禁止|并未|[?？]|停止|取消|教程|示例/.test(s) &&
+    /智能体|自动回复|AI.{0,6}运营|AI机器人|(?:由)?(?:大模型|DeepSeek|GPT|Gemini|Claude|AI)(?:驱动|托管|接管)/i.test(
+      s,
+    )
+    ? "hint"
+    : "none";
 }
-export function assess(id: string, signal: Signal, c: Settings) {
-  const score = signal === "auto" ? 5 : signal === "mixed" ? 50 : null;
-  const reason = {
-    auto: "签名自述自动运营",
-    mixed: "签名自述人机共同运营",
-    hint: "签名有相关用语，证据不足",
-    badge: "认证文字候选，未经核实",
-    none: "证据不足",
-  }[signal];
+export function assess(
+  id: string,
+  signal: Signal,
+  c: Settings,
+  samples: Sample[] = [],
+  warning = false,
+) {
+  const { score, reason, confidence } = evaluate(signal, samples, warning);
   const listed = c.allow.includes(id)
     ? "白名单"
     : c.block.includes(id)
@@ -58,10 +66,11 @@ export function assess(id: string, signal: Signal, c: Settings) {
     c.enabled &&
     (listed
       ? listed === "黑名单"
-      : score !== null &&
+      : confidence === "高" &&
+        score !== null &&
         score < c.threshold &&
         (signal !== "mixed" || c.mixed));
-  return { score, reason, listed, match };
+  return { score, reason, listed, match, confidence };
 }
 export function listChange(
   c: Settings,

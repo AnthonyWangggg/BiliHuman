@@ -2,10 +2,16 @@ import type { ContentScriptContext } from "wxt/utils/content-script-context";
 import { settings } from "./config";
 import { assess, listChange, type Settings, type Signal } from "./rules";
 import { targets, type Target } from "./targets";
+import { observeSpace } from "./observe";
+import { day, type Profile, type History, type Sample } from "./evidence";
 
 export function start(ctx: ContentScriptContext) {
+  if (location.hostname === "space.bilibili.com") return observeSpace(ctx);
   if (!["www", "search"].includes(location.hostname.split(".")[0]!)) return;
   let cfg: Settings;
+  let history: History = {};
+  let profiles: Record<string, Profile> = {};
+  const observed = new Set<string>();
   let cache: Record<string, { signal: Signal; at: number }> = {};
   let current = location.href;
   let lastSmart = 0;
@@ -26,15 +32,29 @@ export function start(ctx: ContentScriptContext) {
     for (const item of rendered.values()) item.remove();
     rendered.clear();
   }
-  function paint(row: Target, signal: Signal) {
+  function paint(
+    row: Target,
+    signal: Signal,
+    samples: Sample[],
+    warning: boolean,
+  ) {
     const { el, id, anchor } = row;
-    const { score, reason, listed, match } = assess(id, signal, cfg);
+    const { score, reason, listed, match, confidence } = assess(
+      id,
+      signal,
+      cfg,
+      samples,
+      warning,
+    );
     const hidden = match && cfg.action !== "mark" && shown.get(el) !== id;
     if (match) counts.matched++;
     if (hidden) counts.hidden++;
     const key = JSON.stringify([
       id,
       signal,
+      reason,
+      score,
+      confidence,
       listed,
       hidden,
       match,
@@ -123,7 +143,10 @@ p{margin:0 0 6px;white-space:pre-line}`;
       parent.append(b);
       return b;
     }
-    const label = "含人量 " + (score === null ? "未知" : score + "%");
+    const label =
+      (warning ? "B站疑似 AI · " : "") +
+      "含人量 " +
+      (score === null ? "未知" : score + "%");
     const badge = button(
       root,
       hidden
@@ -139,7 +162,7 @@ p{margin:0 0 6px;white-space:pre-line}`;
         panel.style.left =
           Math.max(4, Math.min(innerWidth - 265, rect.left)) + "px";
         panel.style.top =
-          Math.max(4, Math.min(innerHeight - 190, rect.bottom + 4)) + "px";
+          Math.max(4, Math.min(innerHeight - 278, rect.bottom + 4)) + "px";
         panel.togglePopover();
       },
     );
@@ -158,7 +181,7 @@ p{margin:0 0 6px;white-space:pre-line}`;
       "\n" +
       reason +
       " · " +
-      (score === null ? "低" : "高") +
+      confidence +
       "置信度\n规则参考值，非真人概率";
     panel.append(detail);
     for (const [kind, name] of [
@@ -205,6 +228,14 @@ p{margin:0 0 6px;white-space:pre-line}`;
         lookup.disabled = false;
       });
     }
+    const link = document.createElement("a");
+    link.textContent = "打开空间核对 B 站提示 ↗";
+    link.href = "https://space.bilibili.com/" + id;
+    link.target = "_blank";
+    link.rel = "noreferrer noopener";
+    link.style.cssText = "display:block;color:#006899;margin-top:6px";
+    link.addEventListener("click", (event) => event.stopPropagation());
+    panel.append(link);
   }
   function refresh() {
     if (!cfg || !ctx.isValid) return;
@@ -235,6 +266,20 @@ p{margin:0 0 6px;white-space:pre-line}`;
         rendered.delete(el);
       }
     const signals = new Map<string, Signal>();
+    const local = new Map<string, Sample[]>();
+    const batch: [string, Sample][] = [];
+    for (const { id, sample } of rows) {
+      if (!sample) continue;
+      local.set(id, [...(local.get(id) ?? []), sample]);
+      const key = id + ":" + sample.key;
+      if (cfg.remember && batch.length < 600 && !observed.has(key)) {
+        observed.add(key);
+        if (!history[id]?.samples.some((s) => s.key === sample.key))
+          batch.push([id, sample]);
+      }
+    }
+    if (batch.length)
+      void browser.runtime.sendMessage({ type: "observations", batch });
     for (const row of rows)
       if (row.signal !== "none") signals.set(row.id, row.signal);
     counts.total = rows.length;
@@ -242,13 +287,29 @@ p{margin:0 0 6px;white-space:pre-line}`;
       const saved = cache[row.id];
       const valid =
         cfg.mode !== "passive" && saved && Date.now() - saved.at < 86400000;
-      const signal = valid ? saved.signal : (signals.get(row.id) ?? "none");
-      paint(row, signal);
+      const profile = profiles[row.id];
+      const fresh =
+        profile && Date.now() - profile.at < day ? profile : undefined;
+      const signal =
+        [
+          fresh?.signal,
+          valid ? saved.signal : undefined,
+          signals.get(row.id),
+        ].find((s) => s && s !== "none") ?? "none";
+      const samples = [
+        ...(history[row.id]?.samples ?? []).filter(
+          (s) => Date.now() - s.at < 7 * day,
+        ),
+        ...(local.get(row.id) ?? []),
+      ];
+      paint(row, signal, samples, !!fresh?.warning);
       if (
         cfg.mode === "smart" &&
         !valid &&
         !attempted.has(row.id) &&
-        ["hint", "badge"].includes(signal) &&
+        !fresh?.warning &&
+        (["hint", "badge"].includes(signal) ||
+          samples.some((s) => s.model || s.role)) &&
         !cfg.allow.includes(row.id) &&
         !cfg.block.includes(row.id) &&
         Date.now() - lastSmart > 30000
@@ -265,6 +326,9 @@ p{margin:0 0 6px;white-space:pre-line}`;
   }
   async function load() {
     cfg = await settings();
+    const data = await browser.storage.local.get(["profiles", "history"]);
+    history = cfg.remember ? ((data.history as History) ?? {}) : {};
+    profiles = (data.profiles as Record<string, Profile>) ?? {};
     const ids = [...cfg.allow, ...cfg.block];
     const stored = await browser.storage.local.get(
       ids.map((id) => "name:" + id),

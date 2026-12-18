@@ -1,8 +1,43 @@
 import { classify, api, type Signal } from "../lib/rules";
 import { settings } from "../lib/config";
-import { uid } from "../lib/data";
+import { uid, author } from "../lib/data";
+import { installNames } from "../lib/names";
+import { day, mergeHistory, type History, type Profile } from "../lib/evidence";
 type Cache = Record<string, { at: number; signal: Signal }>;
 export default defineBackground(() => {
+  installNames();
+  let writes = Promise.resolve();
+  async function record(msg: any) {
+    const cfg = await settings();
+    if (!cfg.enabled) return;
+    const now = Date.now();
+    if (msg.type === "observations") {
+      if (!cfg.remember) return;
+      const old =
+        ((await browser.storage.local.get("history")).history as History) ?? {};
+      await browser.storage.local.set({
+        history: mergeHistory(old, msg.batch, now),
+      });
+    } else {
+      const profiles =
+        ((await browser.storage.local.get("profiles")).profiles as Record<
+          string,
+          Profile
+        >) ?? {};
+      const prior = profiles[msg.id];
+      // The sign may load before the platform banner.
+      if (prior?.warning && !msg.warning && now - prior.at < day) return;
+      profiles[msg.id] = { at: now, signal: msg.signal, warning: msg.warning };
+      await browser.storage.local.set({
+        profiles: Object.fromEntries(
+          Object.entries(profiles)
+            .filter(([, p]) => now - p.at < day)
+            .sort((a, b) => b[1].at - a[1].at)
+            .slice(0, 300),
+        ),
+      });
+    }
+  }
   let busy = false;
   async function lookup(id: string, mode: string) {
     const cfg = await settings();
@@ -58,6 +93,27 @@ export default defineBackground(() => {
     return "ok";
   }
   browser.runtime.onMessage.addListener((msg, sender, send) => {
+    if (
+      sender.tab &&
+      sender.url &&
+      ((msg?.type === "space" &&
+        uid(msg.id) &&
+        author(sender.url) === msg.id &&
+        typeof msg.warning === "boolean" &&
+        ["auto", "mixed", "hint", "none"].includes(msg.signal)) ||
+        (msg?.type === "observations" &&
+          sender.url.startsWith("https://www.bilibili.com/video/") &&
+          Array.isArray(msg.batch) &&
+          msg.batch.length <= 600))
+    ) {
+      writes = writes
+        .then(() => record(msg))
+        .then(
+          () => send(true),
+          () => send(false),
+        );
+      return true;
+    }
     if (msg?.type !== "lookup" || !sender.tab || !uid(msg.id)) return;
     if (busy) {
       send("wait");
