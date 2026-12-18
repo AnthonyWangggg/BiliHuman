@@ -20,7 +20,7 @@ try {
   await panel.goto("chrome-extension://" + extensionId + "/popup.html");
   const p = await ctx.newPage();
   await p.route("**/*", (r) =>
-    r.fulfill({ contentType: "text/html", body: "<body></body>" }),
+    r.fulfill({ contentType: "text/html; charset=utf-8", body: "<body></body>" }),
   );
   await p.goto("https://www.bilibili.com/video/test");
   await p.evaluate((mid) => {
@@ -48,7 +48,7 @@ try {
   if (!process.argv[2])
     await space.route("**/*", (r) =>
       r.fulfill({
-        contentType: "text/html",
+        contentType: "text/html; charset=utf-8",
         body: '<div class="space-notice"><div class="space-notice-text">此账号疑为AI账号，请注意甄别内容真实性</div></div>',
       }),
     );

@@ -31,7 +31,13 @@ export default defineContentScript({
                 typeof el.data?.member?.uname === "string"
                   ? el.data.member.uname.trim().slice(0, 48)
                   : "",
-                sample(el.data, location.pathname),
+                sample(
+                  el.data,
+                  location.pathname,
+                  document.querySelector("h1.video-title,h1")?.textContent ??
+                    "",
+                  threadText(e.composedPath()),
+                ),
               ]),
             }),
           );
@@ -45,3 +51,14 @@ export default defineContentScript({
     });
   },
 });
+function threadText(path: EventTarget[]) {
+  const thread = path
+    .slice(1)
+    .find(
+      (node) =>
+        node instanceof Element &&
+        node.localName === "bili-comment-thread-renderer",
+    ) as { data?: any } | undefined;
+  const text = thread?.data?.content?.message;
+  return typeof text === "string" ? text : "";
+}

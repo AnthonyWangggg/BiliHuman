@@ -145,7 +145,7 @@ p{margin:0 0 6px;white-space:pre-line}`;
     }
     const label =
       (warning ? "B站疑似 AI · " : "") +
-      "含人量 " +
+      (score !== null && confidence !== "高" ? "含人量初估 " : "含人量 ") +
       (score === null ? "未知" : score + "%");
     const badge = button(
       root,
@@ -169,6 +169,8 @@ p{margin:0 0 6px;white-space:pre-line}`;
     badge.title = reason + " · UID " + id;
     if (match) badge.className = "hot";
     const panel = document.createElement("section");
+    panel.style.cssText =
+      "max-height:min(242px, calc(100vh - 40px));overflow:auto";
     panel.popover = "auto";
     root.append(panel);
     const detail = document.createElement("p");

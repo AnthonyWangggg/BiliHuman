@@ -177,6 +177,12 @@ try {
     await popup.waitForTimeout(2200);
     await popup.locator("body").screenshot({ path: ".output/popup.png" });
     await popup.locator("summary").click();
+    await popup.getByLabel("试测首条评论").fill("02:15 我也试过这个方法");
+    await popup
+      .getByText("含人量初估 61%", { exact: true })
+      .waitFor({ timeout: 3000 });
+    assert.equal(await popup.locator("details strong").innerText(), "放行");
+    await popup.getByText("自动运营", { exact: true }).click();
     await popup.getByText("含人量 5%", { exact: true }).waitFor();
     await popup.locator("details strong").getByText("折叠").waitFor();
     await popup.locator("body").screenshot({ path: ".output/preview.png" });

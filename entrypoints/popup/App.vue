@@ -10,6 +10,8 @@ import {
 } from "../../lib/rules";
 import { uid, empty } from "../../lib/data";
 import { settings } from "../../lib/config";
+import { sample as commentSample } from "../../lib/evidence";
+const comment = ref("");
 const cfg = ref({ ...defaults }),
   tab = ref("过滤"),
   page = ref(""),
@@ -21,13 +23,22 @@ const counts = ref({ total: 0, matched: 0, hidden: 0 });
 const pages = ["过滤", "名单", "设置", "检测"];
 const names = ref<Record<string, string>>({});
 const samples = ["本账号由 AI 全自动运营", "人机混合运营", "AI 技术爱好者"];
-const sample = ref(samples[0]!);
+const sample = ref("");
 const preview = computed(() => {
-  const verdict = assess("1", classify(sample.value), {
-    ...cfg.value,
-    allow: [],
-    block: [],
-  });
+  const record = commentSample(
+    { rpid: "1", content: { message: comment.value } },
+    "/video/preview",
+  );
+  const verdict = assess(
+    "1",
+    classify(sample.value),
+    {
+      ...cfg.value,
+      allow: [],
+      block: [],
+    },
+    record ? [record] : [],
+  );
   const action = verdict.match
     ? (
         { mark: "仅标记", hide: "隐藏", fold: "折叠" } as Record<string, string>
@@ -118,7 +129,7 @@ onUnmounted(() => {
       <Whale :sleep="!cfg.enabled" />
       <div>
         <h1>BiliHuman</h1>
-        <small>含人量检测器 · 0.2.0 β</small>
+        <small>含人量检测器 · 0.2.1 β</small>
       </div>
       <button
         class="power"
@@ -176,35 +187,54 @@ onUnmounted(() => {
       />
       <details>
         <summary>试测含人量 · 本地样例</summary>
-        <p>
-          点击样例或输入签名，使用上方阈值和当前设置试算。忽略名单，不保存样例。
-        </p>
+        <p>输入签名或首条评论试算。忽略名单，不保存样例。</p>
         <div class="flex">
-          <button v-for="(s, i) in samples" @click="sample = s">
+          <button
+            v-for="(s, i) in samples"
+            @click="
+              sample = s;
+              comment = '';
+            "
+          >
             {{ ["自动运营", "混合运营", "普通签名"][i] }}
           </button>
         </div>
         <input
           class="sample"
           aria-label="试测签名"
+          placeholder="账号签名（可留空）"
           v-model="sample"
           maxlength="512"
         />
+        <input
+          class="sample"
+          aria-label="试测首条评论"
+          placeholder="输入一条评论，例如 02:15 我也试过"
+          maxlength="2048"
+          v-model="comment"
+        />
         <div class="flex">
           <b
-            >含人量
+            >含人量{{
+              preview.score !== null && preview.confidence !== "高"
+                ? "初估"
+                : ""
+            }}
             {{ preview.score === null ? "未知" : preview.score + "%" }}</b
           ><strong>{{ preview.action }}</strong>
         </div>
         <small
           >{{ preview.reason
           }}{{
-            preview.score === 50 && !cfg.mixed ? " · 混合过滤未开启" : ""
+            classify(sample) === "mixed" && !cfg.mixed
+              ? " · 混合过滤未开启"
+              : ""
           }}</small
         >
       </details>
       <p>
-        参考空间提示、签名和评论行为。仅高置信度参与自动过滤，分值不代表真人概率。
+        首条有效评论即可初估。50%
+        为中性起点，初估不触发自动过滤。分值不代表真人概率。
       </p>
     </section>
     <section v-if="tab === '名单'">
