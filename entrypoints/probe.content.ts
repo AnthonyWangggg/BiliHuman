@@ -1,3 +1,5 @@
+import { classify } from "../lib/rules";
+import { member } from "../lib/data";
 import { scan } from "../lib/scan";
 export default defineContentScript({
   matches: [
@@ -8,6 +10,29 @@ export default defineContentScript({
   ],
   world: "MAIN",
   main() {
+    document.addEventListener(
+      "bilihuman:member",
+      (e) => {
+        const el = e.composedPath()[0] as HTMLElement & { data?: any };
+        if (
+          !el?.matches?.(
+            "bili-comment-thread-renderer,bili-comment-reply-renderer",
+          )
+        )
+          return;
+        const m = member(el.data);
+        if (m.id)
+          el.dispatchEvent(
+            new CustomEvent("bilihuman:identity", {
+              detail: JSON.stringify([
+                m.id,
+                classify(el.data?.member?.sign, m.badge),
+              ]),
+            }),
+          );
+      },
+      true,
+    );
     document.addEventListener("bilihuman:read", () => {
       document.dispatchEvent(
         new CustomEvent("bilihuman:result", { detail: JSON.stringify(scan()) }),

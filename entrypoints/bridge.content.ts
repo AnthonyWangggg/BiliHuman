@@ -1,3 +1,4 @@
+import { start } from "../lib/filter";
 import { empty } from "../lib/data";
 import { area } from "../lib/sites";
 export default defineContentScript({
@@ -7,7 +8,8 @@ export default defineContentScript({
     "https://search.bilibili.com/*",
     "https://message.bilibili.com/*",
   ],
-  main() {
+  main(ctx) {
+    start(ctx);
     browser.runtime.onMessage.addListener((msg, _sender, send) => {
       if (msg !== "inspect") return;
       const stats = empty();

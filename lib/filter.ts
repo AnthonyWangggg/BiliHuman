@@ -1,0 +1,252 @@
+import type { ContentScriptContext } from "wxt/utils/content-script-context";
+import { settings } from "./config";
+import { assess, listChange, type Settings, type Signal } from "./rules";
+import { targets, type Target } from "./targets";
+
+export function start(ctx: ContentScriptContext) {
+  if (!["www", "search"].includes(location.hostname.split(".")[0]!)) return;
+  let cfg: Settings;
+  let cache: Record<string, { signal: Signal; at: number }> = {};
+  let current = location.href;
+  let lastSmart = 0;
+  const rendered = new Map<
+    HTMLElement,
+    { key: string; host: HTMLElement; remove: () => void }
+  >();
+  let shown = new WeakMap<HTMLElement, string>();
+  const attempted = new Set<string>();
+  let counts = { total: 0, matched: 0, hidden: 0 };
+  browser.runtime.onMessage.addListener((msg, _sender, send) => {
+    if (msg === "counts") send(counts);
+  });
+  function reset() {
+    shown = new WeakMap();
+    attempted.clear();
+    for (const item of rendered.values()) item.remove();
+    rendered.clear();
+  }
+  function paint(row: Target, signal: Signal) {
+    const { el, id, anchor } = row;
+    const { score, reason, listed, match } = assess(id, signal, cfg);
+    const hidden = match && cfg.action !== "mark" && shown.get(el) !== id;
+    if (match) counts.matched++;
+    if (hidden) counts.hidden++;
+    const key = JSON.stringify([
+      id,
+      signal,
+      listed,
+      hidden,
+      match,
+      cfg.action,
+      cfg.mode,
+      cfg.labels,
+    ]);
+    const previous = rendered.get(el);
+    if (previous?.key === key && previous.host.isConnected) return;
+    previous?.remove();
+    rendered.delete(el);
+    if (!match && !cfg.labels) return;
+    const host = document.createElement("span");
+    host.className = "bilihuman-control";
+    const root = host.attachShadow({ mode: "closed" });
+    const display = el.style.getPropertyValue("display"),
+      priority = el.style.getPropertyPriority("display");
+    const hide = hidden && cfg.action === "hide";
+    const position = el.style.position;
+    const adjust =
+      row.video && !hidden && getComputedStyle(el).position === "static";
+    if (hidden) {
+      el.style.setProperty("display", "none", "important");
+      if (hide) host.hidden = true;
+      el.before(host);
+    } else if (row.video) {
+      if (adjust) el.style.position = "relative";
+      host.style.cssText =
+        "position:absolute;top:4px;left:4px;z-index:8;white-space:nowrap";
+      el.append(host);
+    } else if (anchor && !anchor.closest("a")?.parentElement?.closest("a")) {
+      (anchor.closest("a") ?? anchor).after(host);
+    } else el.before(host);
+    rendered.set(el, {
+      key,
+      host,
+      remove() {
+        host.remove();
+        if (adjust && el.style.position === "relative")
+          el.style.position = position;
+        if (hidden && el.style.display === "none") {
+          if (display) el.style.setProperty("display", display, priority);
+          else el.style.removeProperty("display");
+        }
+      },
+    });
+    if (hide) return;
+    const style = document.createElement("style");
+    style.textContent = `
+:host{display:inline-block;position:relative;vertical-align:middle;line-height:1.45;z-index:2}
+button{font:12px system-ui;cursor:pointer;border:0;border-radius:9px;background:#e5f6ff;color:#006899;padding:3px 7px;margin:2px}
+button:hover{background:#caefff}
+.hot{color:#aa3159;background:#ffe4ee}
+section{position:fixed;inset:auto;margin:0;padding:12px;width:232px;background:#fff;color:#23405a;border:1px solid #c8e4ef;border-radius:14px;box-shadow:0 8px 30px #1233;font:13px/1.7 system-ui}
+p{margin:0 0 6px;white-space:pre-line}`;
+    root.append(style);
+    function button(
+      parent: ShadowRoot | HTMLElement,
+      text: string,
+      fn: () => void,
+    ) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = text;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        if (e.isTrusted) fn();
+      });
+      parent.append(b);
+      return b;
+    }
+    const label = "含人量 " + (score === null ? "未知" : score + "%");
+    const badge = button(
+      root,
+      hidden
+        ? "已折叠 · " + (listed || label) + " · 展开"
+        : label + (listed ? " · " + listed : ""),
+      () => {
+        if (hidden) {
+          shown.set(el, id);
+          refresh();
+          return;
+        }
+        const rect = badge.getBoundingClientRect();
+        panel.style.left =
+          Math.max(4, Math.min(innerWidth - 265, rect.left)) + "px";
+        panel.style.top =
+          Math.max(4, Math.min(innerHeight - 190, rect.bottom + 4)) + "px";
+        panel.togglePopover();
+      },
+    );
+    badge.title = reason + " · UID " + id;
+    if (match) badge.className = "hot";
+    const panel = document.createElement("section");
+    panel.popover = "auto";
+    root.append(panel);
+    const detail = document.createElement("p");
+    detail.textContent =
+      "UID " +
+      id +
+      " · " +
+      label +
+      "\n" +
+      reason +
+      " · " +
+      (score === null ? "低" : "高") +
+      "置信度\n规则参考值，非真人概率";
+    panel.append(detail);
+    for (const [kind, name] of [
+      ["block", "屏蔽"],
+      ["allow", "放行"],
+      ["remove", "移出名单"],
+    ] as const) {
+      if (kind === "remove" && !listed) continue;
+      button(panel, name, async () => {
+        shown.delete(el);
+        await browser.storage.local.set(
+          listChange(await settings(), [id], kind),
+        );
+        panel.hidePopover();
+        refresh();
+      });
+    }
+    if (match && cfg.action !== "mark")
+      button(panel, "收起", () => {
+        shown.delete(el);
+        refresh();
+      });
+    if (cfg.mode === "manual" && !listed) {
+      const lookup = button(panel, "查询公开资料", async () => {
+        lookup.disabled = true;
+        const status = await browser.runtime.sendMessage({
+          type: "lookup",
+          mode: "manual",
+          id,
+        });
+        lookup.textContent =
+          (
+            {
+              ok: "已查询",
+              cached: "缓存有效",
+              wait: "稍后再试",
+              permission: "请重新授权",
+            } as Record<string, string>
+          )[status] ?? "查询失败";
+        lookup.disabled = false;
+      });
+    }
+  }
+  function refresh() {
+    if (!cfg || !ctx.isValid) return;
+    if (current !== location.href) {
+      current = location.href;
+      reset();
+    }
+    counts = { total: 0, matched: 0, hidden: 0 };
+    if (!cfg.enabled) {
+      reset();
+      return;
+    }
+    const rows = targets(cfg.comments, cfg.videos);
+    const found = new Set(rows.map((r) => r.el));
+    for (const [el, item] of rendered)
+      if (!found.has(el)) {
+        item.remove();
+        rendered.delete(el);
+      }
+    const signals = new Map<string, Signal>();
+    for (const row of rows)
+      if (row.signal !== "none") signals.set(row.id, row.signal);
+    counts.total = rows.length;
+    for (const row of rows) {
+      const saved = cache[row.id];
+      const valid =
+        cfg.mode !== "passive" && saved && Date.now() - saved.at < 86400000;
+      const signal = valid ? saved.signal : (signals.get(row.id) ?? "none");
+      paint(row, signal);
+      if (
+        cfg.mode === "smart" &&
+        !valid &&
+        !attempted.has(row.id) &&
+        ["hint", "badge"].includes(signal) &&
+        !cfg.allow.includes(row.id) &&
+        !cfg.block.includes(row.id) &&
+        Date.now() - lastSmart > 30000
+      ) {
+        attempted.add(row.id);
+        lastSmart = Date.now();
+        void browser.runtime.sendMessage({
+          type: "lookup",
+          mode: "smart",
+          id: row.id,
+        });
+      }
+    }
+  }
+  async function load() {
+    cfg = await settings();
+    cache =
+      ((await browser.storage.local.get("cache")).cache as typeof cache) ?? {};
+    refresh();
+  }
+  function changed(_changes: unknown, area: string) {
+    if (area === "local") void load();
+  }
+  browser.storage.onChanged.addListener(changed);
+  ctx.onInvalidated(() => {
+    browser.storage.onChanged.removeListener(changed);
+    reset();
+  });
+  void load();
+  ctx.setInterval(() => {
+    if (!document.hidden) refresh();
+  }, 2000);
+}
