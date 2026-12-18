@@ -7,20 +7,26 @@ export interface Target {
   signal: Signal;
   anchor?: HTMLElement;
   video?: boolean;
+  thread?: HTMLElement;
+  name?: string;
 }
 function identity(el: Element) {
-  let result: { id: string; signal: Signal } | undefined;
+  let result: { id: string; signal: Signal; name?: string } | undefined;
   function receive(e: Event) {
     const raw = (e as CustomEvent).detail;
-    if (typeof raw !== "string" || raw.length > 100) return;
+    if (typeof raw !== "string" || raw.length > 384) return;
     try {
-      const [id, s] = JSON.parse(raw);
+      const [id, s, name] = JSON.parse(raw);
       if (
         typeof id === "string" &&
         uid(id) &&
         ["none", "auto", "mixed", "hint", "badge"].includes(s)
       )
-        result = { id, signal: s };
+        result = {
+          id,
+          signal: s,
+          name: typeof name === "string" ? name.trim().slice(0, 48) : undefined,
+        };
     } catch {}
   }
   el.addEventListener("bilihuman:identity", receive, { once: true });
@@ -45,7 +51,21 @@ export function targets(comments: boolean, videos: boolean) {
       const ids = new Set(links.map((a) => author(a.href)));
       const id = author(links[0]?.href ?? "");
       if (id && ids.size === 1)
-        rows.push({ el, id, signal: "none", video: true });
+        rows.push({
+          el,
+          id,
+          signal: "none",
+          video: true,
+          name: links
+            .map(
+              (a) =>
+                a
+                  .querySelector(".bili-video-card__info--author,.name")
+                  ?.textContent?.trim() || a.textContent?.trim(),
+            )
+            .find(Boolean)
+            ?.slice(0, 48),
+        });
     }
   }
   if (comments && page === "视频") {
@@ -69,7 +89,13 @@ export function targets(comments: boolean, videos: boolean) {
               user?.shadowRoot?.querySelector<HTMLElement>(
                 '#user-name,.user-name,a[href*="space.bilibili.com/"]',
               ) ?? undefined;
-            rows.push({ el, ...info, anchor });
+            rows.push({
+              el,
+              ...info,
+              anchor,
+              thread: reply ? undefined : node,
+              name: info.name || anchor?.textContent?.trim().slice(0, 48),
+            });
           }
         }
         if (node.shadowRoot) visit(node.shadowRoot);

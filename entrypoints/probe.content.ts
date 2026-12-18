@@ -27,6 +27,9 @@ export default defineContentScript({
               detail: JSON.stringify([
                 m.id,
                 classify(el.data?.member?.sign, m.badge),
+                typeof el.data?.member?.uname === "string"
+                  ? el.data.member.uname.trim().slice(0, 48)
+                  : "",
               ]),
             }),
           );

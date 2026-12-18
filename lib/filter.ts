@@ -9,6 +9,7 @@ export function start(ctx: ContentScriptContext) {
   let cache: Record<string, { signal: Signal; at: number }> = {};
   let current = location.href;
   let lastSmart = 0;
+  let names: Record<string, string> = {};
   const rendered = new Map<
     HTMLElement,
     { key: string; host: HTMLElement; remove: () => void }
@@ -40,6 +41,7 @@ export function start(ctx: ContentScriptContext) {
       cfg.action,
       cfg.mode,
       cfg.labels,
+      row.name,
     ]);
     const previous = rendered.get(el);
     if (previous?.key === key && previous.host.isConnected) return;
@@ -49,14 +51,29 @@ export function start(ctx: ContentScriptContext) {
     const host = document.createElement("span");
     host.className = "bilihuman-control";
     const root = host.attachShadow({ mode: "closed" });
-    const display = el.style.getPropertyValue("display"),
-      priority = el.style.getPropertyPriority("display");
     const hide = hidden && cfg.action === "hide";
+    // Hide the thread shell as well, including its footer and separator.
+    const target = hide && row.thread ? row.thread : el;
+    const display = target.style.getPropertyValue("display"),
+      priority = target.style.getPropertyPriority("display");
     const position = el.style.position;
     const adjust =
       row.video && !hidden && getComputedStyle(el).position === "static";
     if (hidden) {
-      el.style.setProperty("display", "none", "important");
+      if (!hide && !row.video) {
+        const offset = anchor
+          ? anchor.getBoundingClientRect().left -
+            el.getBoundingClientRect().left
+          : 0;
+        const indent =
+          offset > 0 && offset < 150 ? offset : row.thread ? 80 : 34;
+        host.style.cssText =
+          "display:block;width:fit-content;margin-inline-start:" +
+          indent +
+          "px;padding-block:" +
+          (row.thread ? "14px 6px" : "7px");
+      }
+      target.style.setProperty("display", "none", "important");
       if (hide) host.hidden = true;
       el.before(host);
     } else if (row.video) {
@@ -74,16 +91,16 @@ export function start(ctx: ContentScriptContext) {
         host.remove();
         if (adjust && el.style.position === "relative")
           el.style.position = position;
-        if (hidden && el.style.display === "none") {
-          if (display) el.style.setProperty("display", display, priority);
-          else el.style.removeProperty("display");
+        if (hidden && target.style.display === "none") {
+          if (display) target.style.setProperty("display", display, priority);
+          else target.style.removeProperty("display");
         }
       },
     });
     if (hide) return;
     const style = document.createElement("style");
     style.textContent = `
-:host{display:inline-block;position:relative;vertical-align:middle;line-height:1.45;z-index:2}
+:host{display:inline-block;position:static;vertical-align:middle;line-height:1.45;z-index:auto}
 button{font:12px system-ui;cursor:pointer;border:0;border-radius:9px;background:#e5f6ff;color:#006899;padding:3px 7px;margin:2px}
 button:hover{background:#caefff}
 .hot{color:#aa3159;background:#ffe4ee}
@@ -133,6 +150,7 @@ p{margin:0 0 6px;white-space:pre-line}`;
     root.append(panel);
     const detail = document.createElement("p");
     detail.textContent =
+      (row.name ? row.name + " · " : "") +
       "UID " +
       id +
       " · " +
@@ -151,9 +169,13 @@ p{margin:0 0 6px;white-space:pre-line}`;
       if (kind === "remove" && !listed) continue;
       button(panel, name, async () => {
         shown.delete(el);
-        await browser.storage.local.set(
-          listChange(await settings(), [id], kind),
-        );
+        await browser.storage.local.set({
+          ...listChange(await settings(), [id], kind),
+          ...(kind !== "remove" && row.name
+            ? { ["name:" + id]: row.name }
+            : {}),
+        });
+        if (kind === "remove") await browser.storage.local.remove("name:" + id);
         panel.hidePopover();
         refresh();
       });
@@ -196,6 +218,16 @@ p{margin:0 0 6px;white-space:pre-line}`;
       return;
     }
     const rows = targets(cfg.comments, cfg.videos);
+    const updates: Record<string, string> = {};
+    for (const { id, name } of rows) {
+      if (
+        name &&
+        !names[id] &&
+        (cfg.block.includes(id) || cfg.allow.includes(id))
+      )
+        updates["name:" + id] = name;
+    }
+    if (Object.keys(updates).length) void browser.storage.local.set(updates);
     const found = new Set(rows.map((r) => r.el));
     for (const [el, item] of rendered)
       if (!found.has(el)) {
@@ -233,6 +265,13 @@ p{margin:0 0 6px;white-space:pre-line}`;
   }
   async function load() {
     cfg = await settings();
+    const ids = [...cfg.allow, ...cfg.block];
+    const stored = await browser.storage.local.get(
+      ids.map((id) => "name:" + id),
+    );
+    names = Object.fromEntries(
+      ids.map((id) => [id, stored["name:" + id] as string]),
+    );
     cache =
       ((await browser.storage.local.get("cache")).cache as typeof cache) ?? {};
     refresh();

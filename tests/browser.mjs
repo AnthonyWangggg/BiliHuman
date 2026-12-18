@@ -145,7 +145,9 @@ try {
       const reply = shadow.appendChild(
         document.createElement("bili-comment-reply-renderer"),
       );
-      reply.data = { member: { mid: "202" } };
+      reply.data = { member: { mid: "202", uname: "测试用户" } };
+      shadow.appendChild(document.createElement("footer")).textContent =
+        "共6条回复，点击查看";
       reply.textContent = "保留回复";
       document.body.insertAdjacentHTML(
         "beforeend",
@@ -174,16 +176,39 @@ try {
     assert.ok(!(await p.locator(".video-page-card-small").isVisible()));
     await popup.waitForTimeout(2200);
     await popup.locator("body").screenshot({ path: ".output/popup.png" });
+    await popup.locator("summary").click();
+    await popup.getByText("含人量 5%", { exact: true }).waitFor();
+    await popup.locator("details strong").getByText("折叠").waitFor();
+    await popup.locator("body").screenshot({ path: ".output/preview.png" });
+    await popup.getByText("普通签名", { exact: true }).click();
+    assert.equal(await popup.locator("details strong").innerText(), "放行");
+    await popup.locator("summary").click();
+    assert.equal(
+      await p
+        .locator("bili-comments .bilihuman-control")
+        .first()
+        .evaluate((el) => getComputedStyle(el).marginLeft),
+      "80px",
+    );
+    assert.equal(
+      await p
+        .locator("bili-comments .bilihuman-control")
+        .last()
+        .evaluate((el) => getComputedStyle(el).zIndex),
+      "auto",
+    );
     await popup.getByText("仅标记").click();
     await root.waitFor();
     await popup.getByText("隐藏", { exact: true }).click();
     await root.waitFor({ state: "hidden" });
-    assert.ok(await reply.isVisible());
+    assert.ok(!(await reply.isVisible()));
+    assert.ok(!(await p.locator("footer").isVisible()));
     assert.equal(
       await p.locator("bili-comments .bilihuman-control:visible").count(),
-      1,
+      0,
     );
     await popup.getByText("折叠", { exact: true }).click();
+    await reply.waitFor();
     await root.waitFor({ state: "hidden" });
     await p.locator("bili-comments .bilihuman-control").first().click();
     await root.waitFor();
@@ -197,6 +222,9 @@ try {
     await p.locator(".video-page-card-small").waitFor();
     await popup.locator("textarea").fill("202,303");
     await popup.getByText("加入黑名单").click();
+    await popup.getByText("测试用户").waitFor({ timeout: 5000 });
+    await popup.getByText("UID 303").waitFor();
+    await popup.locator("body").screenshot({ path: ".output/accounts.png" });
     await reply.waitFor({ state: "hidden" });
     await popup.getByText("运行中").click();
     await reply.waitFor();
