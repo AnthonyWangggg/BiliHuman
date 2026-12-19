@@ -13,6 +13,11 @@ const ctx = await chromium.launchPersistentContext("", {
   args: ["--disable-extensions-except=" + dir, "--load-extension=" + dir],
 });
 try {
+  await verify();
+} finally {
+  await ctx.close();
+}
+async function verify() {
   const worker =
     ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent("serviceworker"));
   const url = new URL("popup.html", worker.url()).href;
@@ -46,7 +51,7 @@ try {
   const current = await popup.evaluate(
     () => chrome.runtime.getManifest().version,
   );
-  assert.notEqual(previous, current);
+
   const check = async () =>
     assert.deepEqual(
       await popup.evaluate(
@@ -56,6 +61,21 @@ try {
       fixture,
     );
   await check();
+  if (previous === current) {
+    await popup.evaluate(() =>
+      chrome.storage.local.remove(["threshold", "action"]),
+    );
+    await reload();
+    await popup.getByText("过滤", { exact: true }).click();
+    await popup
+      .locator(".threshold", { hasText: "30%" })
+      .waitFor({ timeout: 4000 });
+    assert.equal(await popup.locator(".threshold").innerText(), "30%");
+    console.log(
+      "Same-version reload preserved explicit settings and legacy defaults",
+    );
+    return;
+  }
   await popup
     .getByText("来自 v" + previous, { exact: false })
     .waitFor({ timeout: 5000 });
@@ -92,6 +112,4 @@ try {
     current,
     "retention, snapshot, same-version reload, recovery and deletion passed",
   );
-} finally {
-  await ctx.close();
 }

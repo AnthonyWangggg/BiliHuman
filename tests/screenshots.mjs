@@ -8,7 +8,7 @@ export async function capture(ctx, id) {
   const set = (patch) => ui.evaluate((p) => chrome.storage.local.set(p), patch);
   await set({
     enabled: false,
-    threshold: 30,
+    threshold: 48,
     action: "fold",
     labels: true,
     suspiciousOnly: false,

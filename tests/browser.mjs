@@ -185,6 +185,12 @@ try {
     await p.locator(".bilihuman-control").first().waitFor();
     await root.waitFor({ state: "hidden", timeout: 4500 });
     assert.ok(await reply.isVisible());
+    assert.deepEqual(
+      await popup.evaluate(() =>
+        chrome.storage.local.get(["threshold", "action"]),
+      ),
+      { threshold: 48, action: "fold" },
+    );
     assert.ok(!(await p.locator(".video-page-card-small").isVisible()));
     await popup.waitForTimeout(2200);
     await popup.locator(".mascot").evaluate((img) => img.decode());
@@ -305,7 +311,7 @@ try {
       [40, "rgb(179, 86, 0)"],
       [50, "rgb(0, 118, 173)"],
       [60, "rgb(0, 132, 93)"],
-      [30, "rgb(179, 86, 0)"],
+      [48, "rgb(179, 86, 0)"],
     ]) {
       await slider.fill(String(value));
       await popup.waitForFunction(
@@ -321,6 +327,12 @@ try {
           .locator("body")
           .screenshot({ path: ".output/threshold.png" });
     }
+    assert.equal(
+      await popup
+        .getByText("严格 48%", { exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+    );
     await popup.locator("body").screenshot({ path: ".output/popup.png" });
     assert.equal(await popup.getByText(/试测含人量/).count(), 0);
     assert.equal(
@@ -379,7 +391,8 @@ try {
     await slider.fill("28");
     await guardian.locator("bili-comment-renderer").waitFor({ timeout: 4000 });
     await guardian.evaluate((el) => el.remove());
-    await popup.getByText("保守 30%", { exact: true }).click();
+    await popup.getByText("保守 35%", { exact: true }).click();
+    assert.equal(await slider.inputValue(), "35");
     await popup.getByRole("button", { name: "隐藏", exact: true }).click();
     await root.waitFor({ state: "hidden" });
     assert.equal(await root.evaluate((el) => el.style.backgroundColor), "");

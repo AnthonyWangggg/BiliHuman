@@ -8,6 +8,9 @@ import {
   type AvatarMatch,
   type Sample,
 } from "./evidence";
+export const presets = { 保守: 35, 均衡: 42, 严格: 48 } as const;
+export const firstInstall = { threshold: presets.严格, action: "fold" } as const;
+// Older installations may never have persisted their original 30% setting.
 export const defaults = {
   enabled: true,
   action: "fold",

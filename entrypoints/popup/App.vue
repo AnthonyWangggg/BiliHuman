@@ -7,6 +7,7 @@ import { publicCard } from "../../lib/names";
 
 import {
   defaults,
+  presets,
   scoreTone,
   listChange,
   type Settings,
@@ -253,7 +254,7 @@ const counts = ref(emptyCounts());
 const pages = ["过滤", "名单", "设置", "检测"];
 const names = ref<Record<string, string>>({});
 const compared = computed(() =>
-  [39, 42, 45].map((threshold) => ({
+  Object.values(presets).map((threshold) => ({
     threshold,
     ...metrics(replayed.value, threshold, cfg.value.mixed),
   })),
@@ -385,7 +386,7 @@ onMounted(() => {
       "block",
     ])
     .then((data) => {
-      guide.value = Object.keys(data).length === 0;
+      guide.value = data.guideSeen === false || Object.keys(data).length === 0;
     });
   reload();
   refresh();
@@ -439,7 +440,10 @@ onUnmounted(() => {
       </div>
       <ol>
         <li>刷新已打开的 B 站页面，悬停标签看评分依据。</li>
-        <li>分数越低，AI 线索越多。默认低于 30% 折叠，点击折叠条可展开。</li>
+        <li>
+          分数越低，AI 线索越多。新装默认折叠低于 {{ presets.严格 }}%
+          的内容，点击折叠条可展开。
+        </li>
         <li>想少看标签？在设置里选择「仅可疑账号」。</li>
       </ol>
       <button
@@ -537,7 +541,7 @@ onUnmounted(() => {
       <div class="presets" role="group" aria-label="快捷阈值">
         <small>快捷阈值</small>
         <button
-          v-for="(value, name) in { 保守: 30, 均衡: 42, 严格: 46 }"
+          v-for="(value, name) in presets"
           :aria-pressed="cfg.threshold === value"
           @click="save({ threshold: value })"
         >
