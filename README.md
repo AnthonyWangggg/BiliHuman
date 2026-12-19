@@ -2,8 +2,8 @@
   <img src="public/mascot.png" width="146" alt="22 娘和渔网里的四位 AI 少女">
   <h1>BiliHuman · B 站含人量检测器</h1>
   <p>在浏览 B 站时查看账号线索，按自己的偏好标记、折叠或隐藏内容。</p>
-  <p><b>v0.5.7 Beta</b> · Chrome / Edge 桌面版 · Manifest V3</p>
-  <p><a href="https://github.com/AnthonyWangggg/BiliHuman/releases/latest"><b>下载最新版本</b></a> · <a href="https://github.com/AnthonyWangggg/BiliHuman/releases/download/v0.5.7/bilihuman-0.5.7-chrome.zip">下载 0.5.7 安装包</a></p>
+  <p><b>v0.5.8 Beta</b> · Chrome / Edge 桌面版 · Manifest V3</p>
+  <p><a href="https://github.com/AnthonyWangggg/BiliHuman/releases/latest"><b>下载最新版本</b></a> · <a href="https://github.com/AnthonyWangggg/BiliHuman/releases/download/v0.5.8/bilihuman-0.5.8-chrome.zip">下载 0.5.8 安装包</a></p>
   <p><a href="#preview">效果对比</a> · <a href="#install">安装</a> · <a href="#usage">使用方法</a> · <a href="#engine">识别原理</a> · <a href="#data">备份与隐私</a> · <a href="#changes">更新日志</a></p>
 </div>
 
@@ -147,6 +147,20 @@ pnpm build
 
 明确自述「本条评论由 AI 生成」等内容可单独标记，正文不用于推断账号身份。没有声明的代写可能漏检。玩梗、角色扮演、相似昵称或画风也可能误判。请结合原文核对，避免据此认定或公开指责任何账号。
 
+### 评论里的「鱼八股」怎么判断？
+
+参考[梗 Wiki 的鱼八股条目](https://cnmeme.wiki/entry/%E9%B1%BC%E5%85%AB%E8%82%A1)和用户提供的表达样例，扩展会检查作者自己的措辞。可以把鼠标放在标签上，查看具体扣分原因。
+
+| 评论举例 | 只有这条评论时的风格扣分 |
+| --- | --- |
+| 「这个手机比刚才轻」「我不催你」 | 0 分。孤立的日常用语不够判断 |
+| 「这话我留着。」 | 3 分。单类固定表达 |
+| 「这话我收下了。比之前的都重。」 | 9 分。认领话语和轻重比较同时出现 |
+
+主语后置、连续短句和缺少语气词只作辅助。扩展会尝试排除引用、模仿、台词和教程。自述统计套话次数、被限制回复结构、换句后才通过等情况会单独判断。同一评论的新增句式不会和已有的自查线索重复计分。
+
+从中性 50% 开始，上表第三条初估为 41%。默认 30% 放行，42% 智能模式下仅标记。这些表达也常见于真人聊天和创作，单看风格无法确认身份。
+
 ### 为什么有些角色昵称会影响初估？
 
 公开投稿中能看到 [GPT 龙娘](https://www.bilibili.com/video/BV1eFnP6HEL1/)、[Claude 大小姐](https://www.bilibili.com/video/BV11qnx6vEJA/)、[Gemini 哈基米](https://www.bilibili.com/video/BV1iFJo6MEVZ) 和 [DeepSeek 鲸鱼娘](https://www.bilibili.com/video/av117466583798250) 等自称。相似称呼可以跨模型使用，插件不会据此标注具体模型。
@@ -193,6 +207,7 @@ pnpm build
 
 | 版本 | 主要改动 |
 | --- | --- |
+| **0.5.8 Beta** | 增加鱼八股组合句式与发言自查识别，减少引用、模仿和日常短句误判 |
 | **0.5.7 Beta** | 增加跨模型角色昵称组合与回答方式自述线索，排除部分教程、宠物及同人昵称 |
 | **0.5.6 Beta** | 原地升级自动保留一份本机备份，支持预览、恢复、导出和删除 |
 | 0.5.5 Beta | 改用「导出备份」，分列对比阈值和误判、漏判数量，提示取舍。暂停社区反馈，移除本机服务访问权限 |

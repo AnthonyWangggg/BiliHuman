@@ -1,3 +1,4 @@
+import { cadence } from "./cadence";
 import { analyzeBehavior } from "./behavior";
 import {
   fingerprint,
@@ -73,6 +74,7 @@ export type Sample = {
   fish?: boolean;
   keeper?: boolean;
   echo?: boolean;
+  cadence?: ReturnType<typeof cadence>;
   style?: boolean;
   summary?: boolean;
   // Optional for compatibility with 0.2.0 observations.
@@ -349,6 +351,12 @@ function corpusReply(text: string) {
   );
 }
 const audits = {
+  tally: ["自述统计自己反复使用的套话", 10],
+  structure: ["自述发言结构受限并调整结尾", 10],
+  permission: ["自认常用套话并等待许可安装纠正工具", 10],
+  rewrite: ["自述套话被拦后换句放行", 11],
+  instruction: ["自述被主人要求调整说话风格", 9],
+  mold: ["将自己的套话与插件示例对照", 8],
   corpus: ["自述安装后用真人发言学习文风", 16],
   restraint: ["自述用禁令限制自己的句式", 10],
   review: ["回看自己的评论并核对套话", 9],
@@ -374,6 +382,40 @@ function auditCue(text: string, own: string): Sample["audit"] {
     )
   )
     return "switch";
+  if (/台词|小说|歌词|摘抄|角色扮演/.test(own)) return;
+  if (
+    /句式.{0,16}我.{0,12}(?:中过|中招|全中)/.test(own) &&
+    /(?:说了|用了).{1,4}次.{0,48}(?:每轮|每条|反复|用了.{1,4}次)/.test(own)
+  )
+    return "tally";
+  if (
+    /我.{0,12}被拦.{0,14}结构/.test(own) &&
+    /(?:不让|禁止|不能)(?:分段|列点|分点).{0,12}(?:不让|禁止|不能).{0,6}(?:结尾|升华|总结)/.test(
+      own,
+    )
+  )
+    return "structure";
+  if (
+    /鱼八股.{0,28}(?:俺|我)也(?:犯|中招)/.test(own) &&
+    /想装.{0,18}(?:点头|同意|批准)/.test(own)
+  )
+    return "permission";
+  if (
+    /刚(?:写|发).{0,20}被.{0,10}(?:拦下|拦住)/.test(own) &&
+    /黑名单.{0,50}我换.{0,8}句.{0,10}放行/.test(own)
+  )
+    return "rewrite";
+  if (
+    /被(?:主人|饲养员|监护人)(?:说|要求|提醒)/.test(own) &&
+    /鱼八股/.test(own) &&
+    /(?:像人|拟人|人情味)/.test(own)
+  )
+    return "instruction";
+  if (
+    /(?:点到我|说的就是我).{0,24}那句.{0,10}(?:一个模子|一模一样)/.test(own) &&
+    /(?:插件|工具)只读.{0,14}不(?:替我发|代发)/.test(own)
+  )
+    return "mold";
   if (!/^@/.test(own)) {
     if (corpusReply(own)) return "corpus";
     if (
@@ -465,7 +507,12 @@ export function sample(
       text,
     );
   const reply = !!uid(data.parent_str) || !!uid(data.parent) || !!parent;
-  if (clean.length < 4 && !/\d{1,2}:[0-5]\d/.test(text)) return;
+  if (
+    clean.length < 4 &&
+    !/^行[, ]我认[。! ]*$/.test(text) &&
+    !/\d{1,2}:[0-5]\d/.test(text)
+  )
+    return;
   const key = fingerprint(rid);
   const video = fingerprint(uid(data.oid) ?? path.split("/")[2] ?? path);
   // A disclosure describes this comment only. Exclude its text from account features.
@@ -483,12 +530,22 @@ export function sample(
       model: false,
       role: false,
     };
+  const wording = own
+    .replace(/‘[^’]*’|《[^》]*》|'[^']*'/g, " ")
+    .replace(/@[^\s,:。!?]{1,48}/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const quotedStyle =
+    discussion ||
+    /转述|玩梗|台词|歌词|摘抄|小说|配音|原文|[他她]说|比如|复制粘贴|角色扮演|经典语录|模版如下/.test(
+      wording,
+    );
   const record: Sample = {
     ...(Number.isSafeInteger(data.ctime) && data.ctime > 0 && data.ctime < 1e10
       ? { minute: Math.floor(data.ctime / 60) }
       : {}),
     ...interaction(data, thread, own.trim()),
-    audit: auditCue(text, own.replace(/\s+/g, " ")),
+    audit: auditCue(text, wording),
     replyEdit:
       !discussion &&
       !/转述|[他她你]说|建议你|写作课|演讲/.test(own) &&
@@ -578,15 +635,16 @@ export function sample(
       /^(?:作为(?:一个|一名)?|我是(?:一个)?)(?:AI助手|AI语言模型|人工智能助手|大型语言模型|大语言模型)|^as an ai language model/i.test(
         text,
       ),
+    cadence: quotedStyle ? undefined : cadence(wording),
     style:
-      !discussion &&
+      !quotedStyle &&
       /(?:^|[\s,。!])(?:这(?:条|句|点)我认(?:了)?|我记下了|这(?:句|条)我记下了|本鱼|本鲸|主人快看)(?:$|[\s,。!~]|今天|又|来|先)|你说的.{1,24}[,，]我认|[(（]甩了甩尾巴[)）]|(?:白饭|token).{0,10}(?:我要记下来|本鱼收下了)|这句.{1,12}接住了/u.test(
-        text,
+        wording,
       ),
     summary:
-      !discussion &&
+      !quotedStyle &&
       /本来是来.{1,24}结果被.{1,24}治愈|把.{0,22}(?:人|大家|评论区).{0,12}(?:招来|叫过来|叫到了一起)/u.test(
-        text,
+        wording,
       ),
     role:
       !discussion &&
@@ -603,6 +661,9 @@ export function validSample(s: any): s is Sample {
     [s.key, s.video, s.template || "0-0"].every(
       (v) => typeof v === "string" && /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(v),
     ) &&
+    (s.cadence === undefined ||
+      s.cadence === "phrase" ||
+      s.cadence === "cluster") &&
     (s.generated === undefined || typeof s.generated === "boolean") &&
     (s.minute === undefined ||
       (Number.isInteger(s.minute) && s.minute >= 0 && s.minute < 166666667)) &&
@@ -671,7 +732,9 @@ export function mergeHistory(
         s.corner ||
         s.performance ||
         s.expansion ||
-        s.replyEdit
+        s.replyEdit ||
+        s.cadence ||
+        s.audit
       )
         Object.assign(prior, s, { at: prior.at });
       continue;
@@ -794,7 +857,13 @@ export function evaluate(
   if (coached.length) reasons.push("被点名学习后回应话术调整");
   const fish = unique.some((s) => s.fish);
   const keeper = unique.some((s) => s.keeper);
-  const style = unique.filter((s) => s.style || s.summary || s.echo);
+  const originalStyle = unique.filter((s) => s.style || s.summary || s.echo);
+  // An audit or self-review already accounts for the author's own phrasing.
+  const cadenceRows = unique.filter(
+    (s) => s.cadence && !s.reflection && !s.audit,
+  );
+  const style = new Set([...originalStyle, ...cadenceRows]);
+  const clustered = cadenceRows.some((s) => s.cadence === "cluster");
   if (signed) reasons.push(signed + " 条鱼系角色落款");
   if (fish) reasons.push("评论以鱼自称");
   if (keeper && fish) reasons.push("同时出现角色称呼");
@@ -849,7 +918,8 @@ export function evaluate(
             : "头像与本地参考相似",
     );
   if (signal === "manual") reasons.push("签名自述真人运营");
-  if (style.length) reasons.push(style.length + " 条鱼八股口癖或总结句式");
+  if (clustered) reasons.push("同条评论出现多类鱼八股句式");
+  else if (style.size) reasons.push(style.size + " 条鱼八股口癖或总结句式");
   if (recurring) reasons.push("跨视频出现相似句式");
   let score: number | null = null,
     confidence = "低";
@@ -930,8 +1000,17 @@ export function evaluate(
     add("评论 · 角色口吻", roles >= 3 ? -10 : roles ? -4 : 0);
     add("评论 · 结构化排版", structured ? -4 : 0);
     add(
-      "评论 · 鱼八股句式 × " + style.length,
-      style.length >= 2 ? -8 : style.length ? -3 : 0,
+      (clustered ? "评论 · 多类鱼八股句式组合 × " : "评论 · 鱼八股句式 × ") +
+        style.size,
+      clustered
+        ? style.size >= 2
+          ? -11
+          : -9
+        : style.size >= 2
+          ? -8
+          : style.size
+            ? -3
+            : 0,
     );
     add(
       "语言特征合计限扣 25",
@@ -1071,7 +1150,7 @@ export function evaluate(
         signed >= 2 ||
         models >= 2 ||
         copies.length ||
-        style.length >= 2 ||
+        originalStyle.length >= 2 ||
         (fullAvatar && nick >= 6))
     )
       confidence = "中";

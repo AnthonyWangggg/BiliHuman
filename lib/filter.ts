@@ -771,6 +771,8 @@ p{margin:0 0 6px;white-space:pre-line}`;
           (sample.selfModel && !prior.selfModel) ||
           (sample.corner && !prior.corner) ||
           (sample.performance && !prior.performance) ||
+          (sample.cadence && sample.cadence !== prior.cadence) ||
+          (sample.audit && sample.audit !== prior.audit) ||
           (sample.replyEdit && !prior.replyEdit) ||
           (sample.expansion && !prior.expansion)
         )
