@@ -13,12 +13,39 @@ import {
 } from "../../lib/rules";
 import { uid, empty } from "../../lib/data";
 import { settings } from "../../lib/config";
+import { previousCopy, discardCopy, type UpgradeCopy } from "../../lib/upgrade";
 import { localBackup, readLocalBackup } from "../../lib/backup";
 import type { Faces } from "../../lib/avatar";
 const manualUrl = "https://github.com/AnthonyWangggg/BiliHuman#readme";
 const backupNote = ref(""),
   usage = ref("");
 const pending = ref<ReturnType<typeof readLocalBackup>>();
+const upgrade = ref<UpgradeCopy>();
+const upgradeError = ref(false);
+async function loadUpgrade() {
+  try {
+    upgrade.value = await previousCopy();
+    upgradeError.value = !!(await browser.storage.local.get("upgradeFailed"))
+      .upgradeFailed;
+  } catch {
+    upgradeError.value = true;
+  }
+}
+function previewUpgrade() {
+  if (!upgrade.value) return;
+  backupNote.value = "";
+  try {
+    pending.value = readLocalBackup(JSON.stringify(upgrade.value.data));
+  } catch {
+    backupNote.value = "升级备份无法读取，现有数据未更改。";
+  }
+}
+async function forgetUpgrade() {
+  if (!window.confirm("删除升级备份？当前设置和名单不会改变。")) return;
+  await discardCopy();
+  pending.value = undefined;
+  upgrade.value = undefined;
+}
 async function exportAll() {
   const { faces } = await browser.storage.local.get("faces");
   downloadJson(
@@ -345,6 +372,7 @@ async function dismissGuide() {
 }
 let timer: number;
 onMounted(() => {
+  void loadUpgrade();
   void browser.storage.local
     .get([
       "guideSeen",
@@ -383,7 +411,7 @@ onUnmounted(() => {
       />
       <div>
         <h1>BiliHuman</h1>
-        <small>含人量检测器 · 0.5.5 β</small>
+        <small>含人量检测器 · 0.5.6 β</small>
       </div>
       <button
         class="power"
@@ -699,7 +727,7 @@ onUnmounted(() => {
           </button>
         </div>
         <div class="flex">
-          <b>本机数据</b><small>共 {{ usage }}</small>
+          <b>本机数据</b><small>当前配置与缓存 {{ usage }}</small>
         </div>
         <div class="tools">
           <button @click="exportAll">导出备份</button
@@ -719,6 +747,61 @@ onUnmounted(() => {
           >包括设置、名单、个人样本和头像参考。不含浏览缓存。备份含
           UID，请妥善保管。</small
         >
+        <div class="upgrade">
+          <b>升级自动备份</b>
+          <p>原地升级会保留名单和设置，<em>无需卸载。</em></p>
+          <ol>
+            <li>将新版文件解压到原目录，覆盖旧文件。</li>
+            <li>在扩展管理页点击「重新加载」。</li>
+          </ol>
+          <p v-if="upgradeError" role="alert">
+            升级备份未成功创建或读取。建议手动导出当前数据。
+          </p>
+          <div class="saved-copy" v-if="upgrade">
+            <div class="flex">
+              <b>来自 v{{ upgrade.from }}</b
+              ><small>{{
+                new Date(upgrade.at).toLocaleDateString("zh-CN")
+              }}</small>
+            </div>
+            <div class="backup-counts">
+              <span
+                >白名单<b>{{ upgrade.data.prefs.allow.length }}</b></span
+              >
+              <span
+                >黑名单<b>{{ upgrade.data.prefs.block.length }}</b></span
+              >
+              <span
+                >个人样本<b>{{
+                  Object.keys(upgrade.data.prefs.reviews).length
+                }}</b></span
+              >
+              <span
+                >头像参考<b>{{
+                  Object.keys(upgrade.data.faces).length
+                }}</b></span
+              >
+            </div>
+            <div class="tools">
+              <button @click="previewUpgrade">预览恢复</button>
+              <button
+                @click="
+                  downloadJson(upgrade.data, 'BiliHuman-v' + upgrade.from + '-')
+                "
+              >
+                导出
+              </button>
+              <button @click="forgetUpgrade">删除</button>
+            </div>
+          </div>
+          <small v-if="upgrade">下次升级时，新备份会替换这一份。</small>
+          <small v-else-if="!upgradeError"
+            >暂无备份，下次升级时会自动创建。</small
+          >
+          <p class="transfer">
+            换目录、换设备或准备卸载？<br />请先点上方「导出备份」保存当前数据。
+          </p>
+        </div>
         <div v-if="pending" class="suggest">
           <b>确认覆盖本机数据？</b>
           <p>
@@ -988,6 +1071,74 @@ html:has(.dark) {
     --thumb: #487a99;
     background: #102032;
   }
+}
+.upgrade {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 11px;
+}
+.upgrade {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.upgrade > b {
+  font-size: 14px;
+}
+.upgrade em {
+  font-style: normal;
+  color: var(--blue);
+  font-weight: 600;
+}
+.upgrade p {
+  margin: 5px 0;
+  color: var(--ink);
+}
+.upgrade ol {
+  font-size: 12px;
+  color: var(--quiet);
+  margin: 4px 0 10px;
+  padding-left: 19px;
+}
+.upgrade li::marker {
+  color: var(--blue);
+  font-weight: 600;
+}
+.upgrade .saved-copy {
+  background: var(--panel);
+  border-radius: 10px;
+  padding: 10px;
+  margin: 10px 0;
+}
+.backup-counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  text-align: center;
+  margin: 10px 0 12px;
+  font-size: 12px;
+  color: var(--quiet);
+}
+.backup-counts span + span {
+  border-left: 1px solid var(--soft);
+}
+.backup-counts b {
+  display: block;
+  color: var(--ink);
+  font-size: 16px;
+}
+.upgrade button {
+  white-space: nowrap;
+  padding: 7px 3px;
+  font-size: 12px;
+}
+.upgrade button:first-child {
+  background: #0579bf;
+  color: white;
+}
+.upgrade .transfer {
+  margin: 9px 0 0;
+  padding-top: 9px;
+  border-top: 1px solid var(--soft);
+  text-wrap: pretty;
 }
 .utilities {
   display: grid;

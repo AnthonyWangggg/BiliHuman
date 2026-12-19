@@ -1,3 +1,4 @@
+import { snapshotUpgrade } from "../lib/upgrade";
 import { classify, api, type Signal } from "../lib/rules";
 import { settings } from "../lib/config";
 import { uid, author } from "../lib/data";
@@ -5,6 +6,17 @@ import { installNames } from "../lib/names";
 import { day, mergeHistory, type History, type Profile } from "../lib/evidence";
 type Cache = Record<string, { at: number; signal: Signal }>;
 export default defineBackground(() => {
+  browser.runtime.onInstalled.addListener(async (details) => {
+    if (details.reason !== "update" || !details.previousVersion) return;
+    const version = browser.runtime.getManifest().version;
+    if (details.previousVersion === version) return;
+    try {
+      await snapshotUpgrade(details.previousVersion, version);
+      await browser.storage.local.remove("upgradeFailed");
+    } catch {
+      await browser.storage.local.set({ upgradeFailed: version });
+    }
+  });
   installNames();
   let writes = Promise.resolve();
   async function record(msg: any) {
