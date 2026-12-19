@@ -411,7 +411,7 @@ onUnmounted(() => {
       />
       <div>
         <h1>BiliHuman</h1>
-        <small>含人量检测器 · 0.5.6 β</small>
+        <small>含人量检测器 · 0.5.7 β</small>
       </div>
       <button
         class="power"

@@ -2,8 +2,8 @@
   <img src="public/mascot.png" width="146" alt="22 娘和渔网里的四位 AI 少女">
   <h1>BiliHuman · B 站含人量检测器</h1>
   <p>在浏览 B 站时查看账号线索，按自己的偏好标记、折叠或隐藏内容。</p>
-  <p><b>v0.5.6 Beta</b> · Chrome / Edge 桌面版 · Manifest V3</p>
-  <p><a href="https://github.com/AnthonyWangggg/BiliHuman/releases/latest"><b>下载最新版本</b></a> · <a href="https://github.com/AnthonyWangggg/BiliHuman/releases/download/v0.5.6/bilihuman-0.5.6-chrome.zip">下载 0.5.6 安装包</a></p>
+  <p><b>v0.5.7 Beta</b> · Chrome / Edge 桌面版 · Manifest V3</p>
+  <p><a href="https://github.com/AnthonyWangggg/BiliHuman/releases/latest"><b>下载最新版本</b></a> · <a href="https://github.com/AnthonyWangggg/BiliHuman/releases/download/v0.5.7/bilihuman-0.5.7-chrome.zip">下载 0.5.7 安装包</a></p>
   <p><a href="#preview">效果对比</a> · <a href="#install">安装</a> · <a href="#usage">使用方法</a> · <a href="#engine">识别原理</a> · <a href="#data">备份与隐私</a> · <a href="#changes">更新日志</a></p>
 </div>
 
@@ -147,6 +147,14 @@ pnpm build
 
 明确自述「本条评论由 AI 生成」等内容可单独标记，正文不用于推断账号身份。没有声明的代写可能漏检。玩梗、角色扮演、相似昵称或画风也可能误判。请结合原文核对，避免据此认定或公开指责任何账号。
 
+### 为什么有些角色昵称会影响初估？
+
+公开投稿中能看到 [GPT 龙娘](https://www.bilibili.com/video/BV1eFnP6HEL1/)、[Claude 大小姐](https://www.bilibili.com/video/BV11qnx6vEJA/)、[Gemini 哈基米](https://www.bilibili.com/video/BV1iFJo6MEVZ) 和 [DeepSeek 鲸鱼娘](https://www.bilibili.com/video/av117466583798250) 等自称。相似称呼可以跨模型使用，插件不会据此标注具体模型。
+
+- **看组合。** 新增的昵称规则关注模型名与角色称呼、角色称呼与「在运营」「今天吃什么」「摸鱼」等搭配。同一昵称命中多个模式只计一次。单独的「白」「猫」「小克」「大小姐」不扣分。
+- **看语境。** 昵称含「教程」「粉丝」「猫舍」等字样时跳过昵称扣分。评论中同时自述减少自我辩护和省去简单回答前的铺垫，且昵称有较强线索时，才额外扣 4 分。重复出现只算一次。
+- **例子。** 只看「大肥龙」搭配「今天吃啥」和上述发言，初估为 50 − 10 − 4 = **36%**，置信度低。保守 30% 放行，均衡 42% 下选「智能」仅标记，选「折叠」则收起正文。实际结果还会受名单、签名和历史等影响。
+
 实现细节见 [证据提取与评分](lib/evidence.ts)、[行为分析](lib/behavior.ts)、[过滤规则](lib/rules.ts) 和 [智能分档](lib/smart.ts)。
 
 <a id="data"></a>
@@ -185,6 +193,7 @@ pnpm build
 
 | 版本 | 主要改动 |
 | --- | --- |
+| **0.5.7 Beta** | 增加跨模型角色昵称组合与回答方式自述线索，排除部分教程、宠物及同人昵称 |
 | **0.5.6 Beta** | 原地升级自动保留一份本机备份，支持预览、恢复、导出和删除 |
 | 0.5.5 Beta | 改用「导出备份」，分列对比阈值和误判、漏判数量，提示取舍。暂停社区反馈，移除本机服务访问权限 |
 | 0.5.4 Beta | 调整滚动条和设置页行距，说明入口直达 GitHub，新增本机数据占用、完整备份与恢复，减少重复存储读取 |

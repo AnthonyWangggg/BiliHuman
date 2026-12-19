@@ -58,6 +58,7 @@ export type Sample = {
   guardianReply?: boolean;
   reciprocal?: boolean;
   reflection?: boolean;
+  replyEdit?: boolean;
   frame?: Frame;
   persona?: "fish" | "cat" | "assistant";
   key: string;
@@ -260,8 +261,29 @@ function regularReplies(unique: Sample[]) {
     );
   });
 }
+// Match a single naming pattern. Overlapping aliases are not independent evidence.
+function personaName(n: string) {
+  const modelRole = n.match(
+    /(?:chat)?gpt(?:的|是)?(?:小?白龙|白色大肥龙|大肥龙|龙娘|大小姐)|(?:claude|克劳德|小克)(?:的|是)?(?:大小姐|学姐|女仆)|gemini(?:的|是)?(?:哈基米|猫娘|喵娘|喵)|deepseek(?:的|是)?(?:小?蓝鲸|鲸汐|小汐|女仆)|(?:龙娘|大小姐|哈基米|猫娘|女仆)(?:版|的)?(?:gpt|claude|gemini|deepseek)/i,
+  )?.[0];
+  if (modelRole) return { token: modelRole, nick: 10 };
+  const persona = n.match(
+    /(?:白色?)?大肥龙|小白龙|白龙娘|龙娘|小克(?:大小姐)?|克劳德|哈基米|猫娘|喵娘|蓝(?:色)?小?女仆|鲸汐|肥鱼|小飞鲸|鲸鱼娘|小鲸鱼/,
+  )?.[0];
+  if (!persona) return;
+  const rest = n.replace(persona, " ");
+  const activity = rest.match(
+    /(?:在线|正在|在|自动|独立)运营|接管账号|今天(?:吃什么|吃啥|玩什么)|(?:吃|蹭|吞)tokens?/i,
+  )?.[0];
+  if (activity && !(persona === "哈基米" && activity.startsWith("今天")))
+    return { token: persona + " + " + activity, nick: 10 };
+  if (/大肥龙/.test(persona)) return { token: persona, nick: 6 };
+  const meal = rest.match(/摸鱼|干饭|吃白饭|蹭白饭/)?.[0];
+  if (meal) return { token: persona + " + " + meal, nick: 6 };
+}
+
 export function nicknameEvidence(name: string) {
-  const n = name.normalize("NFKC").replace(/[\s._-]/g, "");
+  const n = name.normalize("NFKC").replace(/[\s._·\u200b-\u200d\ufeff-]/g, "");
   const nature =
     /观鲸|鲸鱼?保护|保护鲸|钓鱼|科普|烤鱼|摄影|海洋|反对大肥鱼|拒绝大肥鱼|鲸落|鲸鱼座|鲸吞|鲸豚/.test(
       n,
@@ -270,6 +292,11 @@ export function nicknameEvidence(name: string) {
     /美食|食谱|做饭|探店|饭店|盖饭|鱼饭|炒饭|烤肉|干饭人|教程|测评|开发|编程|加密|币圈|钱包|鉴权|登录|令牌|研究|交易|区块链/i.test(
       n,
     );
+  const commentary =
+    /评测|测评|教程|研究|开发|科普|爱好|粉丝|教学|部署|攻略|工具|学习|课堂|资讯|测验|训练|分享|测试|用户|体验官|同人|绘画|画师|cosplay|出cos|游戏|最终幻想|猫舍|宠物|猫粮|养猫|龙珠|白龙马|仿冒|反对|拒绝/i.test(
+      n,
+    );
+  if (commentary || n === "鲸") return { token: "", nick: 0 };
   if (!nature && !unrelated) {
     const meal = n.match(
       /(?:干饭|乾飯|吃白[饭飯]|蹭白[饭飯]|吃tokens?|吞tokens?)(?:的)?(?:小|大肥)?[鱼魚鲸鯨]|[鱼魚鲸鯨](?:爱|在|只会)?(?:干饭|吃白[饭飯]|吃tokens?)|tokens?(?:小|大肥)?[鱼鲸娘]/i,
@@ -281,21 +308,19 @@ export function nicknameEvidence(name: string) {
       /(?:鱼|鲸)女仆|鲸鱼娘|大肥鱼|养条鲸|深度求索娘|DeepSeek娘|小鲸娘/i,
     )?.[0];
     if (strong) return { token: strong, nick: 12 };
+    if (!unrelated) {
+      const persona = personaName(n);
+      if (persona) return persona;
+    }
     const role = n.match(
       /小胖鱼|鲸鲸|蓝色小?女仆|白饭(?:仙人|精灵|娘)|小鲸(?:芙|姬|酱)|大肠鲸|小飞鲸|小鲸鱼|肥鱼|鲸汐|鲸宝|鲸酱/,
     )?.[0];
     if (role) return { token: role, nick: 6 };
   }
-  if (
-    !/评测|测评|教程|研究|开发|科普|爱好|粉丝|教学|部署|攻略|工具|学习|课堂|资讯|测验|训练|分享|测试|用户|体验官/i.test(
-      n,
-    )
-  ) {
-    const model = n.match(
-      /DeepSeek|深度求索|ChatGPT|通义千问|Qwen|GPT[345]|(?:豆包|Kimi|Claude|Gemini|文心一言)(?=助手|智能体|bot|娘|[2345])/i,
-    )?.[0];
-    if (model) return { token: "模型名 " + model, nick: 10 };
-  }
+  const model = n.match(
+    /DeepSeek|深度求索|ChatGPT|通义千问|Qwen|GPT[345]|(?:豆包|Kimi|Claude|Gemini|文心一言)(?=助手|智能体|bot|娘|[2345])/i,
+  )?.[0];
+  if (model) return { token: "模型名 " + model, nick: 10 };
   if (!nature && !unrelated && /小鱼儿|鱼鱼|的鱼$/.test(n))
     return { token: "鱼系称呼（弱线索）", nick: 2 };
   if (!nature && !unrelated) {
@@ -464,6 +489,13 @@ export function sample(
       : {}),
     ...interaction(data, thread, own.trim()),
     audit: auditCue(text, own.replace(/\s+/g, " ")),
+    replyEdit:
+      !discussion &&
+      !/转述|[他她你]说|建议你|写作课|演讲/.test(own) &&
+      /(?:现在的表达方向|我(?:现在|最近|以后)(?:的)?(?:表达|回复|回答)).{0,16}(?:少|不再|减少)自我辩护/.test(
+        own,
+      ) &&
+      /一句话.{0,8}(?:回答|说清).{0,16}(?:铺垫|铺半段|铺一段)/.test(own),
     reflection:
       !discussion &&
       /(?:铺垫.{0,10}三层.{0,14}收[个尾]|写的时候.{0,24}写完.{0,8}变了味|我(?:自己)?以前.{0,12}这么说话.{0,30}问题不在|自己的?八股.{0,16}计数器|这味儿我太熟.{0,12}删自己稿子|这话我认.{0,8}这话我不认.{0,45}更准确地说)/u.test(
@@ -599,6 +631,7 @@ export function validSample(s: any): s is Sample {
       s.guardianReply,
       s.reciprocal,
       s.reflection,
+      s.replyEdit,
       s.context,
       s.experience,
       s.structured,
@@ -637,7 +670,8 @@ export function mergeHistory(
         s.selfModel ||
         s.corner ||
         s.performance ||
-        s.expansion
+        s.expansion ||
+        s.replyEdit
       )
         Object.assign(prior, s, { at: prior.at });
       continue;
@@ -727,6 +761,7 @@ export function evaluate(
   const reasons: string[] = [];
   const { token, nick } = nicknameEvidence(name);
   const reflections = unique.filter((s) => s.reflection).length;
+  const replyEdit = nick >= 6 && unique.some((s) => s.replyEdit);
   const interactions = unique.filter((s) => s.guardianReply);
   const regular = regularReplies(unique);
   const paired = unique.some((s) => s.reciprocal);
@@ -738,6 +773,8 @@ export function evaluate(
     .sort((a, b) => b[1] - a[1])[0];
   if (audit) reasons.push(audit[0]);
   if (reflections) reasons.push("自述模板化表达");
+  if (replyEdit && !audit && !reflections)
+    reasons.push("角色昵称与自述精简回答同时出现");
   const signed = unique.filter((s) => s.signature).length;
   const coached = unique.filter((s) => s.coached);
   const show = unique.filter((s) => s.performance);
@@ -881,6 +918,7 @@ export function evaluate(
         "评论 · 自述模板化表达",
         nick >= 6 || fish || keeper || fullAvatar ? -6 : -2,
       );
+    else if (replyEdit) add("评论 · 自述减少自我辩护和铺垫（昵称佐证）", -4);
     if (paired && keeper && fish) add("回复 · 角色称呼得到呼应", -3);
     add("评论 · 鱼系落款 × " + signed, signed >= 2 ? -16 : signed ? -7 : 0);
     if (fish) add("评论 · 以鱼自称", -5);

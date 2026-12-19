@@ -771,6 +771,7 @@ p{margin:0 0 6px;white-space:pre-line}`;
           (sample.selfModel && !prior.selfModel) ||
           (sample.corner && !prior.corner) ||
           (sample.performance && !prior.performance) ||
+          (sample.replyEdit && !prior.replyEdit) ||
           (sample.expansion && !prior.expansion)
         )
           batch.push([id, sample]);
