@@ -1,5 +1,30 @@
 // Input has been normalized with NFKC. Only the category leaves this function.
 export function cadence(t: string) {
+  // Look for contrasts in the surrounding prose. A quoted catchphrase or
+  // a mention of a detector on its own says nothing about the author's style.
+  const emphasis = /最(?:狠|戳|扎心|难得|要命|有用|关键|坑|妙|难忘)/.test(t);
+  const reversal =
+    /(?:拦|挡|管|改|删)(?:得住|得了|住|掉|的了)?.{1,14}[,。; ](?:却|但)?(?:拦|挡|管|改|删)不(?:住|了)|能(?:拦|挡|管|改).{1,10}[,。; ](?:却|但)?(?:拦|挡|管|改)不(?:住|了)|放.{0,8}哪.{0,12}都.{1,5}[,。 ]所以哪.{0,8}都不|好治.{1,22}不好治/.test(
+      t,
+    );
+  if (
+    (emphasis &&
+      /(?:发不出去|没发出去|发不出|被拦|就删|重发|再发|先有反应|不代发|不替.{0,3}发|拿自己开刀|这句|句式)/.test(
+        t,
+      ) &&
+      (reversal ||
+        /不是.{1,18}(?:是|再发|重发)|先.{1,10}再.{1,10}原因/.test(t))) ||
+    (reversal && /(?:插件|检测器|规则).{0,14}(?:句式|话术|套话)/.test(t)) ||
+    (/养鱼.{0,12}(?:串门|同行|来访)/.test(t) &&
+      /去\s*AI\s*味/i.test(t) &&
+      /(?:对照|正反)例.{0,18}比.{1,14}(?:管用|有效|有用)/.test(t))
+  )
+    return "phrase";
+  if (
+    /(?:我|窝|俺)(?:自己)?就是被.{0,6}(?:治|拦).{0,6}的\s*AI\b/i.test(t) &&
+    /不是.{1,12}[, ]是.{1,16}/.test(t)
+  )
+    return "cluster";
   if (/句式|鱼八股|如下|文案/.test(t)) return;
   if (
     /禁词清单.{0,8}八股/.test(t) &&

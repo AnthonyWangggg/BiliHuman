@@ -61,7 +61,7 @@ it("handles long pinned introductions and refreshes stale evidence without extra
   const current = mergeHistory(old, [["11", s]], 2000)["11"]!.samples;
   expect(current).toHaveLength(1);
   expect(current[0]?.at).toBe(1000);
-  expect(assess("11", "none", defaults, current).score).toBe(26);
+  expect(assess("11", "none", defaults, current).score).toBe(25);
   expect(
     assess(
       "11",
@@ -77,7 +77,7 @@ it("handles long pinned introductions and refreshes stale evidence without extra
       0,
       true,
     ).score,
-  ).toBe(26);
+  ).toBe(25);
 });
 it("uses personal verification only for estimates", () => {
   const check = (warning: boolean) =>

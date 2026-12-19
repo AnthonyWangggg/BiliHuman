@@ -1,6 +1,6 @@
 import { author, uid } from "./data";
 import { area } from "./sites";
-import type { Signal } from "./rules";
+import { classify, type Signal } from "./rules";
 import { accountLevel, validSample, type Sample } from "./evidence";
 export interface Target {
   el: HTMLElement;
@@ -83,6 +83,43 @@ function identity(el: Element) {
 }
 const protectedArea =
   "header,nav,[role=banner],[role=navigation],#biliMainHeader,#bili-header,.bili-header,.bili-header__bar,.international-header,#bilibili-player,.bpx-player-container";
+export const cardSelector =
+  "bili-user-profile,bili-user-profile-card,bili-user-profile-view,bili-user-profile-renderer,bili-comment-user-profile,bili-usercard,.bili-usercard,.user-profile-card,bili-comment-user-card,bili-user-card,.bili-user-profile,.bili-user-card,.user-card,.user-card-wrap,.usercard,.bili-user-profile-view";
+// A hover card may be portalled outside the comment tree. Never bind by name or focus.
+function readCard(
+  card: Element,
+  cards: Map<string, Signal>,
+  observer?: MutationObserver,
+) {
+  const root = card.shadowRoot ?? card;
+  if (card.shadowRoot)
+    observer?.observe(root, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  const ids = new Set<string>();
+  for (const a of root.querySelectorAll<HTMLAnchorElement>(
+    'a[href*="space.bilibili.com/"]',
+  )) {
+    const id = author(a.href);
+    if (id) ids.add(id);
+  }
+  for (const attr of ["data-mid", "data-user-id", "data-uid"]) {
+    const id = uid(card.getAttribute(attr));
+    if (id) ids.add(id);
+  }
+  if (ids.size !== 1) return;
+  const sign = root.querySelector(
+    ".sign,.user-sign,.user-desc,.user-info__sign,.user-card__sign,.user-profile__sign,.bili-user-profile__sign,#sign,#user-sign,#signature,.bili-user-profile__desc,.user-card__desc,.user-profile__desc,[class*='signature'],[class$='-sign'],[class$='__sign']",
+  );
+  const text = sign?.textContent?.trim();
+  if (!text) return;
+  const id = [...ids][0]!;
+  const signal = classify(text);
+  if (signal === "none") cards.delete(id);
+  else cards.set(id, signal);
+}
 function protectedNode(el: Element) {
   for (;;) {
     if (el.closest(protectedArea)) return true;
@@ -95,6 +132,7 @@ export function targets(
   comments: boolean,
   videos: boolean,
   observer?: MutationObserver,
+  cards?: Map<string, Signal>,
 ) {
   const page = area(new URL(location.href));
   const rows: Target[] = [];
@@ -131,10 +169,17 @@ export function targets(
     }
   }
   if (comments && page === "视频") {
+    if (cards)
+      for (const card of document.querySelectorAll(cardSelector))
+        readCard(card, cards, observer);
     function visit(root: ShadowRoot) {
       observer?.observe(root, { childList: true, subtree: true });
       for (const node of root.querySelectorAll<HTMLElement>("*")) {
         if (node.classList.contains("bilihuman-control")) continue;
+        if (cards && node.matches(cardSelector)) {
+          readCard(node, cards, observer);
+          continue;
+        }
         const reply = node.localName === "bili-comment-reply-renderer";
         if (reply || node.localName === "bili-comment-thread-renderer") {
           const info = identity(node);

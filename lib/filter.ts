@@ -18,7 +18,7 @@ import {
   type Settings,
   type Signal,
 } from "./rules";
-import { targets, type Target } from "./targets";
+import { cardSelector, targets, type Target } from "./targets";
 import { observeSpace } from "./observe";
 import {
   nicknameEvidence,
@@ -38,6 +38,7 @@ export function start(ctx: ContentScriptContext, cardsReady = () => true) {
   let faces: Faces = {};
   let history: History = {};
   let profiles: Record<string, Profile> = {};
+  const cards = new Map<string, Signal>();
   const observed = new Set<string>();
   let cache: Record<string, { signal: Signal; at: number }> = {};
   let current = location.href;
@@ -70,6 +71,14 @@ export function start(ctx: ContentScriptContext, cardsReady = () => true) {
   // the live shadow trees during traversal and ignore our own controls.
   const observer = new MutationObserver((records) => {
     for (const record of records) {
+      if (
+        (record.target instanceof Element &&
+          record.target.closest(cardSelector)) ||
+        record.type === "characterData"
+      ) {
+        schedule();
+        return;
+      }
       for (const node of [...record.addedNodes, ...record.removedNodes]) {
         if (
           !(node instanceof Element) ||
@@ -78,8 +87,8 @@ export function start(ctx: ContentScriptContext, cardsReady = () => true) {
           continue;
         if (
           record.target.getRootNode() instanceof ShadowRoot ||
-          node.matches("bili-comments") ||
-          node.querySelector("bili-comments")
+          node.matches("bili-comments," + cardSelector) ||
+          node.querySelector("bili-comments," + cardSelector)
         ) {
           schedule();
           return;
@@ -93,6 +102,7 @@ export function start(ctx: ContentScriptContext, cardsReady = () => true) {
   const seenScores = new Map<string, string>();
   const rechecked = new Map<string, ReviewScore>();
   function reset() {
+    cards.clear();
     observed.clear();
     seenScores.clear();
     rechecked.clear();
@@ -724,7 +734,7 @@ p{margin:0 0 6px;white-space:pre-line}`;
       observer.observe(document, { childList: true, subtree: true });
     const rows = space
       ? space()
-      : targets(cfg.comments, cfg.videos && cardsReady(), observer);
+      : targets(cfg.comments, cfg.videos && cardsReady(), observer, cards);
     const countsByAuthor = replyCounts(rows);
     const updates: Record<string, string> = {};
     for (const { id, name, face } of rows) {
@@ -791,9 +801,11 @@ p{margin:0 0 6px;white-space:pre-line}`;
       const profile = profiles[row.id];
       const fresh =
         profile && Date.now() - profile.at < day ? profile : undefined;
+      const card = cards.get(row.id);
       const signal =
         [
           row.space ? row.signal : undefined,
+          card,
           fresh?.signal,
           valid ? saved.signal : undefined,
           signals.get(row.id),
@@ -809,11 +821,13 @@ p{margin:0 0 6px;white-space:pre-line}`;
         signal,
         samples,
         !!row.warning || !!fresh?.warning,
-        row.space || signal === fresh?.signal
-          ? "空间签名"
-          : valid && signal === saved.signal
-            ? "公开名片签名"
-            : "评论区签名",
+        card && signal === card
+          ? "悬浮名片签名"
+          : row.space || signal === fresh?.signal
+            ? "空间签名"
+            : valid && signal === saved.signal
+              ? "公开名片签名"
+              : "评论区签名",
         countsByAuthor.get(row.id)?.size ?? 0,
       );
       if (

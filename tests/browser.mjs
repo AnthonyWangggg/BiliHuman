@@ -723,6 +723,43 @@ try {
     );
     await root.waitFor({ timeout: 5500 });
     await reply.waitFor({ timeout: 5500 });
+    // A passive hover must be bound to one UID, never to the last hovered name.
+    await authorNode.evaluate((node) => {
+      node.data = {
+        member: { mid: "81001", uname: "新用户" },
+        rpid: 81001,
+        content: { message: "我看到这个视频了" },
+      };
+      const card = document.body.appendChild(
+        document.createElement("bili-user-profile"),
+      );
+      card.attachShadow({ mode: "open" }).innerHTML =
+        '<a href="//space.bilibili.com/81002">新用户</a><div id="sign">AI角色账号</div>';
+    });
+    await configure({
+      threshold: 48,
+      action: "fold",
+      labels: true,
+      suspiciousOnly: false,
+    });
+    await p
+      .locator('bili-comments .bilihuman-control[aria-label*="50%"]')
+      .first()
+      .waitFor({ timeout: 5000 });
+    assert.ok(await root.isVisible());
+    await p.locator("bili-user-profile").evaluate((card) => {
+      card.shadowRoot.innerHTML =
+        '<a href="//space.bilibili.com/81001">新用户</a><div id="sign">不懂会问。AI角色账号丨非官方。</div>';
+    });
+    await root.waitFor({ state: "hidden", timeout: 5000 });
+    await p
+      .locator('bili-comments .bilihuman-control[aria-label*="34%"]')
+      .first()
+      .waitFor({ timeout: 5000 });
+    await p.locator("bili-user-profile").evaluate((card) => card.remove());
+    await configure({ threshold: 35 });
+    await p.waitForTimeout(300);
+    assert.ok(!(await root.isVisible()));
     await p.evaluate(() => {
       history.pushState({}, "", "/");
       document.body.innerHTML =

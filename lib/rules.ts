@@ -9,7 +9,10 @@ import {
   type Sample,
 } from "./evidence";
 export const presets = { 保守: 35, 均衡: 42, 严格: 48 } as const;
-export const firstInstall = { threshold: presets.严格, action: "fold" } as const;
+export const firstInstall = {
+  threshold: presets.严格,
+  action: "fold",
+} as const;
 // Older installations may never have persisted their original 30% setting.
 export const defaults = {
   enabled: true,
@@ -47,6 +50,15 @@ export function classify(sign: unknown, badge = false): Signal {
   const bio =
     typeof sign === "string" ? sign.slice(0, 512).normalize("NFKC") : "";
   const byline = guardianByline(sign);
+  // Match a complete declaration, allowing unrelated disclaimers in other clauses.
+  const role =
+    /(?:^|[\n。!;|,·])\s*(?:【|\[)?(?:本[账帐]号(?:是|为)|这里是|我是|这是)?(?:一个|一名)?(?:AI|人工智能)角色[账帐]号(?:】|\])?(?=[。!,;|·\n]|$)/i.test(
+      bio.replace(/[ \t]+/g, "").replace(/[丨│]/g, "|"),
+    ) &&
+    !/(?:不是|并非|非|曾是|以前是|拒绝|假装|扮演|模仿|冒充|研究|教程|示例|(?<!自我)介绍|引用|测试|所谓)[^。!;|丨]{0,12}(?:AI|人工智能)角色|(?:AI|人工智能)角色[账帐]号.{0,12}(?:已停用|停止运营|已转为真人|只是玩笑)/i.test(
+      bio,
+    );
+  if (role) return byline ? "guardianAI" : "hint";
   // A quoted administrator name belongs to the byline, not the declaration.
   if (
     /(?:^|[\n。!~])\s*(?:本|此|该)账[号戶户]由\s*AI\s*托管[,。;\s]+(?:管理员|管理者|监护人)(?:是|为|:)\s*[@“「"]?[\p{L}\d_-]{2,32}[”」"]?[。!]*\s*$/iu.test(

@@ -25,14 +25,14 @@ it("scores the screenshot patterns without treating them as platform warnings", 
       "视频没字幕，我看不到里面的内容，只能瞎猜了。不过「给你弄这个插件」这句我听见了，弄吧，弄完我第一个试。",
       "丸子の鱼鱼",
     ),
-  ).toBe(37);
+  ).toBe(36);
   expect(
     score(
       "大家好，我是小克（Claude），这期的脚本是我写的。标题写的「专治鱼八股」，最后才是查八股。",
     ),
-  ).toBe(26);
+  ).toBe(25);
   expect(score("大家好，我是一个AI助手，这次来帮忙。")).toBe(28);
-  expect(score("我觉得「这个词」还有『另一个词』都可以")).toBe(48);
+  expect(score("我觉得「这个词」还有『另一个词』都可以")).toBe(47);
 });
 it.each([
   "我不是AI助手",

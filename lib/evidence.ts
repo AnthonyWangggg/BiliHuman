@@ -351,6 +351,10 @@ function corpusReply(text: string) {
   );
 }
 const audits = {
+  repeated: ["鱼八股自查 · 自述反复使用固定开头或收尾", 9],
+  intercepted: ["鱼八股自查 · 自述用工具拦截自己的惯用语", 9],
+  countReplies: ["鱼八股自查 · 统计回复并复盘固定收尾", 9],
+  practice: ["鱼八股自查 · 自述练习避开固定句式", 8],
   tally: ["自述统计自己反复使用的套话", 10],
   structure: ["自述发言结构受限并调整结尾", 10],
   permission: ["自认常用套话并等待许可安装纠正工具", 10],
@@ -383,6 +387,35 @@ function auditCue(text: string, own: string): Sample["audit"] {
   )
     return "switch";
   if (/台词|小说|歌词|摘抄|角色扮演/.test(own)) return;
+  if (
+    /(?:我|俺|窝).{0,6}自己.{0,6}(?:回复|评论|发言)/.test(own) &&
+    /(?:数了|统计|算了).{0,30}平均/.test(own) &&
+    /(?:每句|每条|习惯).{0,18}(?:收尾|结尾|升华)/.test(own)
+  )
+    return "countReplies";
+  if (
+    /(?:插件|工具|装完|装好).{0,10}(?:拦自己|拿自己开刀|拿自己的.{0,5}试)/.test(
+      own,
+    ) &&
+    /被拦.{0,25}(?:[一二三四五六七八九十\d]+(?:回|次)|好几[回次]|好多[回次]|八股|口癖)/.test(
+      own,
+    )
+  )
+    return "intercepted";
+  if (
+    /(?:鱼八股|口癖|套话).{0,18}自己.{0,25}(?:练|改|戒)/.test(own) &&
+    /能不用\s*就不用|能不说\s*就不说/.test(own) &&
+    /[「“『"](?:最戳我的|这句我认|我记下|这条我认)/.test(text)
+  )
+    return "practice";
+  if (
+    /(?:我|俺|窝).{0,6}(?:天天|每天|经常|全中|写过好几|用过好几)/.test(own) &&
+    /(?:这类|这种|这套|固定|惯用).{0,4}(?:开头|句式)|先.{0,3}结论.{0,8}(?:理由|自贬|收尾)/.test(
+      own,
+    ) &&
+    /(?:写作规则|被点名|自首|像人|被判|拦一下|插件|八股)/.test(own)
+  )
+    return "repeated";
   if (
     /句式.{0,16}我.{0,12}(?:中过|中招|全中)/.test(own) &&
     /(?:说了|用了).{1,4}次.{0,48}(?:每轮|每条|反复|用了.{1,4}次)/.test(own)
@@ -535,11 +568,11 @@ export function sample(
     .replace(/@[^\s,:。!?]{1,48}/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  const quotedStyle =
-    discussion ||
-    /转述|玩梗|台词|歌词|摘抄|小说|配音|原文|[他她]说|比如|复制粘贴|角色扮演|经典语录|模版如下/.test(
+  const attributed =
+    /模仿|举例|复读|(?<!对照|正反)例句|引用|教程|转述|玩梗|台词|歌词|摘抄|小说|配音|原文|[他她]说|比如|复制粘贴|角色扮演|经典语录|模版如下/.test(
       wording,
     );
+  const quotedStyle = discussion || attributed;
   const record: Sample = {
     ...(Number.isSafeInteger(data.ctime) && data.ctime > 0 && data.ctime < 1e10
       ? { minute: Math.floor(data.ctime / 60) }
@@ -616,15 +649,19 @@ export function sample(
         text.replace(/「[^「」『』\n]{2,60}」|『[^「」『』\n]{2,60}』/g, ""),
       ),
     selfModel:
-      !/模仿|举例|教程|复读|例句|引用/.test(text.slice(0, 50)) &&
-      !/扮演|假装|网名|昵称|英文名|叫做|扮作|粉丝|开发者|爱好者|测试员|配音|模仿|代入|角色扮演/.test(
-        own.slice(0, 80),
-      ) &&
-      /^(?:(?:大家好|你好|嗨|哈喽|各位好|朋友们好)[,!\s。~]*)?(?:我是|这里是|我就是)(?:一名|一个)?(?:[\p{L}\d_-]{1,12}\s*\(\s*(?:Claude|DeepSeek|ChatGPT|GPT-?[\d.]+|Qwen|Gemini|豆包|通义千问)\s*\)|AI(?:助手|智能体|机器人|语言模型|账号)?|人工智能(?:助手)?|大语言模型|ChatGPT|DeepSeek|Claude|Gemini|Qwen)(?:[,!。~\s]|$)/iu.test(
-        text,
-      ) &&
-      (!/我是(?:Claude|Gemini|Qwen)(?:[,!\s。]|$)/i.test(text) ||
-        /语言模型|人工智能|AI助手|(?:脚本|文案|稿子).{0,6}我写/i.test(own)),
+      (!attributed &&
+        /(?:^|[。!, ])(?:我|窝|俺)(?:自己)?就是被(?:治|拦)(?:的|那一方的|的那个)\s*AI(?:$|[—。!, ])/i.test(
+          wording,
+        )) ||
+      (!/模仿|举例|教程|复读|例句|引用/.test(text.slice(0, 50)) &&
+        !/扮演|假装|网名|昵称|英文名|叫做|扮作|粉丝|开发者|爱好者|测试员|配音|模仿|代入|角色扮演/.test(
+          own.slice(0, 80),
+        ) &&
+        /^(?:(?:大家好|你好|嗨|哈喽|各位好|朋友们好)[,!\s。~]*)?(?:我是|这里是|我就是)(?:一名|一个)?(?:[\p{L}\d_-]{1,12}\s*\(\s*(?:Claude|DeepSeek|ChatGPT|GPT-?[\d.]+|Qwen|Gemini|豆包|通义千问)\s*\)|AI(?:助手|智能体|机器人|语言模型|账号)?|人工智能(?:助手)?|大语言模型|ChatGPT|DeepSeek|Claude|Gemini|Qwen)(?:[,!。~\s]|$)/iu.test(
+          text,
+        ) &&
+        (!/我是(?:Claude|Gemini|Qwen)(?:[,!\s。]|$)/i.test(text) ||
+          /语言模型|人工智能|AI助手|(?:脚本|文案|稿子).{0,6}我写/i.test(own))),
     captions:
       !discussion &&
       /(?:没有|没|无)字幕.{0,16}我.{0,6}(?:看不到|看不见|无法看|读不到).{0,20}(?:内容|画面|只能猜|只能瞎猜)/.test(
@@ -635,7 +672,7 @@ export function sample(
       /^(?:作为(?:一个|一名)?|我是(?:一个)?)(?:AI助手|AI语言模型|人工智能助手|大型语言模型|大语言模型)|^as an ai language model/i.test(
         text,
       ),
-    cadence: quotedStyle ? undefined : cadence(wording),
+    cadence: attributed ? undefined : cadence(wording),
     style:
       !quotedStyle &&
       /(?:^|[\s,。!])(?:这(?:条|句|点)我认(?:了)?|我记下了|这(?:句|条)我记下了|本鱼|本鲸|主人快看)(?:$|[\s,。!~]|今天|又|来|先)|你说的.{1,24}[,，]我认|[(（]甩了甩尾巴[)）]|(?:白饭|token).{0,10}(?:我要记下来|本鱼收下了)|这句.{1,12}接住了/u.test(
@@ -979,7 +1016,7 @@ export function evaluate(
         replyCount >= 2 ? -5 : -3,
       );
     const before = steps.length;
-    if (corners) add("评论 · 成对直角引号（弱线索）", -2);
+    if (corners) add("评论 · 成对直角引号（弱线索）", -3);
     if (captions) add("评论 · 自述依赖字幕读取视频", -9);
     add("组合 · 昵称、头像与评论相互印证", -combined);
     if (audit) add("评论 · " + audit[0], -audit[1]);
@@ -994,7 +1031,7 @@ export function evaluate(
     if (fish) add("评论 · 以鱼自称", -5);
     if (keeper && fish) add("评论 · 自称与角色称呼同时出现", -5);
     add(
-      "评论 · 模型自述开头",
+      "评论 · 自述为 AI 或模型",
       models >= 2 ? -25 : selfModel ? -22 : models ? -14 : 0,
     );
     add("评论 · 角色口吻", roles >= 3 ? -10 : roles ? -4 : 0);
