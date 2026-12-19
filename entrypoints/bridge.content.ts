@@ -2,6 +2,8 @@ import { start } from "../lib/filter";
 import { empty } from "../lib/data";
 import { area } from "../lib/sites";
 export default defineContentScript({
+  // Keep WXT lifecycle events inside the extension. The site also listens for window messages.
+  noScriptStartedPostMessage: true,
   matches: [
     "https://www.bilibili.com/*",
     "https://space.bilibili.com/*",
@@ -9,7 +11,32 @@ export default defineContentScript({
     "https://message.bilibili.com/*",
   ],
   main(ctx) {
-    start(ctx);
+    // Let the site mount its asynchronous navigation before starting the filter.
+    const video =
+      location.hostname === "www.bilibili.com" &&
+      /^\/video\/(?:BV|av)/.test(location.pathname);
+    const initial = document.querySelector("#biliMainHeader .bili-header__bar");
+    const deadline = performance.now() + 15000;
+    let ready = !video;
+    const refresh = start(ctx, () => ready);
+    function boot() {
+      const bar = document.querySelector("#biliMainHeader .bili-header__bar");
+      // The first bar is server-rendered. Wait for the hydrated replacement.
+      if (
+        video &&
+        performance.now() < deadline &&
+        (!bar ||
+          !bar.querySelector("a") ||
+          ((bar === initial || bar.classList.contains("mini-header")) &&
+            !bar.classList.contains("bili-header__menu")))
+      ) {
+        ctx.setTimeout(boot, 200);
+        return;
+      }
+      ready = true;
+      refresh?.();
+    }
+    if (video) boot();
     browser.runtime.onMessage.addListener((msg, _sender, send) => {
       if (msg !== "inspect") return;
       const stats = empty();

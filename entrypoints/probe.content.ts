@@ -1,3 +1,5 @@
+import { replyInfo } from "../lib/replies";
+import { faceKey } from "../lib/avatar";
 import { classify } from "../lib/rules";
 import { member } from "../lib/data";
 import { scan } from "../lib/scan";
@@ -22,6 +24,7 @@ export default defineContentScript({
         )
           return;
         const m = member(el.data);
+        const thread = threadData(e.composedPath());
         if (m.id)
           el.dispatchEvent(
             new CustomEvent("bilihuman:identity", {
@@ -36,8 +39,14 @@ export default defineContentScript({
                   location.pathname,
                   document.querySelector("h1.video-title,h1")?.textContent ??
                     "",
-                  threadText(e.composedPath()),
+                  thread?.content?.message ?? "",
+                  thread,
                 ),
+                faceKey(el.data?.member?.avatar),
+                el.data?.member?.vip?.vipStatus === 1,
+                el.data?.member?.level_info?.current_level,
+                replyInfo(el.data),
+                !m.badge && el.data?.member?.official_verify?.type === 0,
               ]),
             }),
           );
@@ -51,7 +60,7 @@ export default defineContentScript({
     });
   },
 });
-function threadText(path: EventTarget[]) {
+function threadData(path: EventTarget[]) {
   const thread = path
     .slice(1)
     .find(
@@ -59,6 +68,5 @@ function threadText(path: EventTarget[]) {
         node instanceof Element &&
         node.localName === "bili-comment-thread-renderer",
     ) as { data?: any } | undefined;
-  const text = thread?.data?.content?.message;
-  return typeof text === "string" ? text : "";
+  return thread?.data;
 }

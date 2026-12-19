@@ -3,3 +3,5 @@ node_modules/
 .output/
 *.log
 .env*
+
+community.sqlite*

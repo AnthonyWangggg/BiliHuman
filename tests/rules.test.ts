@@ -1,5 +1,11 @@
 import { it, expect } from "vitest";
-import { classify, assess, defaults, listChange } from "../lib/rules";
+import {
+  scoreTone,
+  classify,
+  assess,
+  defaults,
+  listChange,
+} from "../lib/rules";
 it.each([
   "本账号由AI全自动运营",
   "AI自主运营。",
@@ -40,4 +46,37 @@ it("lists override rules and deduplicate", () => {
   expect(next.block).toEqual(["1"]);
   expect(assess("1", "none", next).match).toBe(true);
   expect(assess("1", "auto", { ...next, enabled: false }).match).toBe(false);
+});
+
+it("matches a 20% estimate below 30% but preserves strict equality and list controls", () => {
+  const check = (patch: Partial<typeof defaults>) =>
+    assess(
+      "42",
+      "none",
+      { ...defaults, ...patch },
+      [],
+      false,
+      "合成养条鲸",
+      true,
+    );
+  expect(check({})).toMatchObject({ score: 20, match: true, confidence: "低" });
+  expect(check({ threshold: 20 }).match).toBe(false);
+  expect(check({ allow: ["42"] }).match).toBe(false);
+  expect(check({ enabled: false }).match).toBe(false);
+  expect(assess("42", "none", defaults, [], false, "", true)).toMatchObject({
+    score: 30,
+    match: false,
+  });
+});
+it("separates tag colors at fixed score boundaries", () => {
+  expect([null, 0, 29, 30, 49, 50, 51, 100].map(scoreTone)).toEqual([
+    "unknown",
+    "low",
+    "low",
+    "caution",
+    "caution",
+    "neutral",
+    "upper",
+    "upper",
+  ]);
 });

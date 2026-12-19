@@ -92,6 +92,7 @@ export default defineBackground(() => {
     });
     return "ok";
   }
+
   browser.runtime.onMessage.addListener((msg, sender, send) => {
     if (
       sender.tab &&
@@ -100,7 +101,15 @@ export default defineBackground(() => {
         uid(msg.id) &&
         author(sender.url) === msg.id &&
         typeof msg.warning === "boolean" &&
-        ["auto", "mixed", "hint", "none"].includes(msg.signal)) ||
+        [
+          "auto",
+          "mixed",
+          "manual",
+          "guardian",
+          "guardianAI",
+          "hint",
+          "none",
+        ].includes(msg.signal)) ||
         (msg?.type === "observations" &&
           sender.url.startsWith("https://www.bilibili.com/video/") &&
           Array.isArray(msg.batch) &&

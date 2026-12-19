@@ -43,3 +43,18 @@ export function empty() {
   };
 }
 export type Stats = ReturnType<typeof empty>;
+
+export function guardianByline(sign: unknown) {
+  const bio =
+    typeof sign === "string" ? sign.slice(0, 512).normalize("NFKC") : "";
+  const byline =
+    /(?:^|[【(,。;|\s/]|我的)监护人(?:是|[:=]|\s+|(?=@)|(?=[\p{L}\d_]{2,24}】))\s*@?([\p{L}\d_-]{2,32})/u.exec(
+      bio,
+    );
+  const guardian =
+    byline &&
+    !/未成年|法定|家长|儿童|孩子|宠物|小孩|儿童保护|监护人(?:同意|授权|责任|陪同)|我是监护人|没有监护人|无监护人|示例|教程|模仿|不是|并非/.test(
+      bio,
+    );
+  return guardian ? byline : undefined;
+}

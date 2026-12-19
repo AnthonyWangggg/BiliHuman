@@ -47,7 +47,7 @@ it("deduplicates re-rendered comments and expires old evidence", () => {
   expect(JSON.stringify(h)).not.toContain("知识点");
   expect(validSample({ ...s, key: "invalid" })).toBe(false);
 });
-it("keeps single comments and role play below confidence gate", () => {
+it("applies threshold to low confidence comments and role play", () => {
   for (const text of [
     "本猫今天来打个招呼喵",
     "作为一个AI助手，我不能提供这个回答",
@@ -55,7 +55,7 @@ it("keeps single comments and role play below confidence gate", () => {
     const s = make(1, text);
     expect(
       assess("1", "hint", { ...defaults, threshold: 100 }, [s, s, s, s]).match,
-    ).toBe(false);
+    ).toBe(true);
   }
 });
 it("scores independent cross-video repetition and model signals", () => {
@@ -63,7 +63,7 @@ it("scores independent cross-video repetition and model signals", () => {
   const result = assess("1", "none", defaults, group);
   expect(result.match).toBe(true);
   expect(result.reason).toContain("跨视频");
-  expect(assess("1", "none", defaults, group.slice(0, 3)).match).toBe(false);
+  expect(assess("1", "none", defaults, group.slice(0, 3)).match).toBe(true);
 });
 it("does not count common short replies as a long template", () => {
   const group = [1, 2, 3, 4].map((i) => make(i, "谢谢分享", i));
@@ -86,9 +86,7 @@ it.each([
   "回复 @测试: 我以前也见过这个场景",
   "01:23 这一幕让我印象很深",
 ])("first comment gets a nonblocking estimate: %s", (text) => {
-  const result = assess("1", "none", { ...defaults, threshold: 100 }, [
-    make(1, text),
-  ]);
+  const result = assess("1", "none", defaults, [make(1, text)]);
   expect(result.score).not.toBeNull();
   expect(result.confidence).toBe("低");
   expect(result.match).toBe(false);
@@ -105,11 +103,11 @@ it.each([
 ])("low-information reply skipped: %s", (text) => {
   expect(make(1, text)).toBeUndefined();
 });
-it("keeps neutral, contextual and structured estimates distinct", () => {
+it("keeps context neutral and distinguishes structured estimates", () => {
   const score = (text: string) =>
     assess("1", "none", defaults, [make(1, text)]).score;
   expect(score("普通的评论内容")).toBe(50);
-  expect(score("02:15 我也试过这个方法")).toBe(61);
+  expect(score("02:15 我也试过这个方法")).toBe(50);
   expect(score("**概述**\n1. 介绍内容")).toBe(46);
   expect(score("回复 @读者: 作为一个AI助手，我可以帮忙")).toBe(36);
 });
@@ -125,7 +123,8 @@ it("uses title and parent overlap as weak features without storing sources", () 
   )!;
   expect(s).toMatchObject({ topic: true, follows: true, reply: true });
   expect(JSON.stringify(s)).not.toContain("气球");
-  expect(
-    assess("1", "none", { ...defaults, threshold: 100 }, [s]),
-  ).toMatchObject({ confidence: "低", match: false });
+  expect(assess("1", "none", defaults, [s])).toMatchObject({
+    confidence: "低",
+    match: false,
+  });
 });

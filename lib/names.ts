@@ -1,6 +1,7 @@
+import { faceKey } from "./avatar";
 import { settings } from "./config";
 import { uid } from "./data";
-export async function completeName(id: string) {
+export async function publicCard(id: string) {
   if (!uid(id)) return false;
   const response = await fetch(
     "https://api.bilibili.com/x/web-interface/card?mid=" + id,
@@ -21,10 +22,20 @@ export async function completeName(id: string) {
     !card.name.trim()
   )
     return false;
+  return {
+    name: card.name.trim().slice(0, 48) as string,
+    face: faceKey(card.face) || "",
+  };
+}
+export async function completeName(id: string) {
+  const card = await publicCard(id);
+  if (!card) return false;
   const cfg = await settings();
   if (!cfg.enabled || ![...cfg.block, ...cfg.allow].includes(id)) return false;
+  const saved = await browser.storage.local.get(["name:" + id, "photo:" + id]);
   await browser.storage.local.set({
-    ["name:" + id]: card.name.trim().slice(0, 48),
+    ...(!saved["name:" + id] ? { ["name:" + id]: card.name } : {}),
+    ...(!saved["photo:" + id] ? { ["photo:" + id]: card.face } : {}),
   });
   return true;
 }
@@ -39,9 +50,11 @@ export function installNames() {
       if (!cfg.enabled) return;
       const ids = [...cfg.block, ...cfg.allow].filter(uid);
       const known = await browser.storage.local.get(
-        ids.map((id) => "name:" + id),
+        ids.flatMap((id) => ["name:" + id, "photo:" + id]),
       );
-      const pending = ids.filter((id) => !known["name:" + id]);
+      const pending = ids.filter(
+        (id) => !known["name:" + id] || known["photo:" + id] === undefined,
+      );
       if (!pending.length) return;
       const retry =
         ((await browser.storage.local.get("nameRetry")).nameRetry as Record<
@@ -53,7 +66,7 @@ export function installNames() {
         delayInMinutes: due.length ? 1 : 30,
       });
       for (const id of due.slice(0, 8)) {
-        if (!(await browser.storage.local.get("name:" + id))["name:" + id]) {
+        if (!known["name:" + id] || known["photo:" + id] === undefined) {
           if (!(await completeName(id).catch(() => false)))
             retry[id] = Date.now() + 1800000;
         }

@@ -145,7 +145,13 @@ try {
       const reply = shadow.appendChild(
         document.createElement("bili-comment-reply-renderer"),
       );
-      reply.data = { member: { mid: "202", uname: "测试用户" } };
+      reply.data = {
+        member: {
+          mid: "202",
+          uname: "测试用户",
+          avatar: "https://i0.hdslb.com/bfs/face/" + "b".repeat(40) + ".jpg",
+        },
+      };
       shadow.appendChild(document.createElement("footer")).textContent =
         "共6条回复，点击查看";
       reply.textContent = "保留回复";
@@ -167,6 +173,12 @@ try {
       .replace(/./g, (d) => String.fromCharCode(97 + parseInt(d, 16)));
     const popup = await ctx.newPage();
     await p.bringToFront();
+    await popup.route("https://i0.hdslb.com/**", (route) =>
+      route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><circle cx="16" cy="16" r="16" fill="#078ecc"/><path fill="white" d="M6 15 Q14 7 21 15 L26 12 L26 20 L21 17 Q14 25 6 15"/></svg>',
+      }),
+    );
     await popup.goto("chrome-extension://" + id + "/popup.html");
     const root = p.locator("bili-comment-renderer"),
       reply = p.locator("bili-comment-reply-renderer");
@@ -175,20 +187,142 @@ try {
     assert.ok(await reply.isVisible());
     assert.ok(!(await p.locator(".video-page-card-small").isVisible()));
     await popup.waitForTimeout(2200);
-    await popup.locator("body").screenshot({ path: ".output/popup.png" });
-    await popup.locator("summary").click();
-    await popup.getByLabel("试测首条评论").fill("02:15 我也试过这个方法");
+    await popup.locator(".mascot").evaluate((img) => img.decode());
+    await popup.getByText("初次使用").waitFor({ timeout: 4000 });
+    await popup.locator("body").screenshot({ path: ".output/welcome.png" });
+    await popup.getByText("设置标签", { exact: true }).click();
+    const scope = popup.getByLabel("标签范围");
+    const style = popup.getByLabel("标签样式");
+    const normal = p.locator(
+      "bili-comments .bilihuman-control[data-label-style=percent]",
+    );
+    await style.selectOption("percent");
+    await normal.waitFor({ timeout: 4000 });
+    await scope.selectOption("suspicious");
+    await normal.waitFor({ state: "detached", timeout: 4000 });
+    await p
+      .locator("bili-comments .bilihuman-control[data-label-style=fold]")
+      .waitFor({ timeout: 4000 });
     await popup
-      .getByText("含人量初估 61%", { exact: true })
-      .waitFor({ timeout: 3000 });
-    assert.equal(await popup.locator("details strong").innerText(), "放行");
-    await popup.getByText("自动运营", { exact: true }).click();
-    await popup.getByText("含人量 5%", { exact: true }).waitFor();
-    await popup.locator("details strong").getByText("折叠").waitFor();
-    await popup.locator("body").screenshot({ path: ".output/preview.png" });
-    await popup.getByText("普通签名", { exact: true }).click();
-    assert.equal(await popup.locator("details strong").innerText(), "放行");
-    await popup.locator("summary").click();
+      .locator("body")
+      .screenshot({ path: ".output/label-settings.png" });
+    assert.equal(
+      await popup.getByText("GitHub README ↗").getAttribute("href"),
+      "https://github.com/AnthonyWangggg/BiliHuman#readme",
+    );
+    const originalSize = popup.viewportSize();
+    await popup.setViewportSize({ width: 370, height: 590 });
+    for (const colorScheme of ["light", "dark"]) {
+      await popup.emulateMedia({ colorScheme });
+      const appearance = await popup.evaluate(() => {
+        const html = document.documentElement;
+        const [first, second] = document.querySelectorAll(".utilities > .flex");
+        return {
+          gap:
+            second.querySelector("button").getBoundingClientRect().top -
+            first.querySelector("a").getBoundingClientRect().bottom,
+          width: getComputedStyle(html, "::-webkit-scrollbar").width,
+          thumb: getComputedStyle(html).getPropertyValue("--thumb").trim(),
+          overflow: html.scrollWidth > html.clientWidth,
+        };
+      });
+      assert.ok(appearance.gap >= 12);
+      assert.equal(appearance.width, "8px");
+      assert.equal(
+        appearance.thumb,
+        colorScheme === "light" ? "#a8cee6" : "#487a99",
+      );
+      assert.equal(appearance.overflow, false);
+    }
+    await popup.emulateMedia({ colorScheme: "light" });
+    await popup.setViewportSize(originalSize);
+    const full = popup.waitForEvent("download", { timeout: 5000 });
+    await popup.getByText("导出备份", { exact: true }).click();
+    const fullPath = await (await full).path();
+    await scope.selectOption("all");
+    await popup.getByLabel("完整备份文件").setInputFiles(fullPath);
+    await popup.getByText("取消", { exact: true }).click();
+    assert.equal(await scope.inputValue(), "all");
+    await popup.getByLabel("完整备份文件").setInputFiles(fullPath);
+    await popup.getByText("确认恢复", { exact: true }).click();
+    await popup.getByText(/已恢复设置/).waitFor({ timeout: 4000 });
+    assert.equal(await scope.inputValue(), "suspicious");
+    await popup
+      .locator(".utilities")
+      .screenshot({ path: ".output/utilities.png" });
+    await scope.selectOption("all");
+    await style.selectOption("dot");
+    await p
+      .locator("bili-comments .bilihuman-control[data-label-style=dot]")
+      .waitFor({ timeout: 4000 });
+    await style.selectOption("full");
+    await popup.reload();
+    await popup.locator(".mascot").waitFor();
+    assert.equal(await popup.locator(".welcome").count(), 0);
+    await p
+      .locator("bili-comments .bilihuman-control[data-label-style=full]")
+      .waitFor({ timeout: 4000 });
+    async function measure(action) {
+      const elapsed = await p.evaluate(async (mode) => {
+        const host = document.querySelector("bili-comments").shadowRoot;
+        const thread = document.createElement("bili-comment-thread-renderer");
+        thread.data = { member: { mid: "9001", sign: "本账号由AI全自动运营" } };
+        const body = thread
+          .attachShadow({ mode: "open" })
+          .appendChild(document.createElement("bili-comment-renderer"));
+        body.textContent = "新增评论";
+        const start = performance.now();
+        host.append(thread);
+        const done = () =>
+          mode === "hide"
+            ? thread.style.display === "none"
+            : mode === "fold"
+              ? body.style.display === "none"
+              : !!body.style.backgroundColor;
+        while (!done() && performance.now() - start < 1000)
+          await new Promise(requestAnimationFrame);
+        thread.remove();
+        return performance.now() - start;
+      }, action);
+      console.log(action, elapsed, "ms");
+      assert.ok(elapsed < 500);
+    }
+    await measure("fold");
+    await popup
+      .locator(".flex")
+      .filter({ hasText: "处理方式" })
+      .locator(".hint")
+      .hover();
+    await popup
+      .getByRole("tooltip")
+      .filter({ hasText: "看置信度" })
+      .waitFor({ timeout: 2500 });
+    await popup.getByRole("tooltip").screenshot({ path: ".output/guide.png" });
+    await popup.mouse.move(0, 0);
+    const slider = popup.getByLabel("含人量阈值");
+    for (const [value, color] of [
+      [20, "rgb(192, 36, 80)"],
+      [40, "rgb(179, 86, 0)"],
+      [50, "rgb(0, 118, 173)"],
+      [60, "rgb(0, 132, 93)"],
+      [30, "rgb(179, 86, 0)"],
+    ]) {
+      await slider.fill(String(value));
+      await popup.waitForFunction(
+        (c) =>
+          getComputedStyle(document.querySelector(".threshold")).color === c &&
+          getComputedStyle(document.querySelector("input[type=range]"))
+            .accentColor === c,
+        color,
+        { timeout: 2500 },
+      );
+      if (value === 40)
+        await popup
+          .locator("body")
+          .screenshot({ path: ".output/threshold.png" });
+    }
+    await popup.locator("body").screenshot({ path: ".output/popup.png" });
+    assert.equal(await popup.getByText(/试测含人量/).count(), 0);
     assert.equal(
       await p
         .locator("bili-comments .bilihuman-control")
@@ -203,19 +337,69 @@ try {
         .evaluate((el) => getComputedStyle(el).zIndex),
       "auto",
     );
-    await popup.getByText("仅标记").click();
+    await popup.getByRole("button", { name: "仅标记", exact: true }).click();
     await root.waitFor();
-    await popup.getByText("隐藏", { exact: true }).click();
+    assert.match(
+      await root.evaluate((el) => el.style.backgroundColor),
+      /251, 114, 153/,
+    );
+    await measure("mark");
+    await popup.getByRole("button", { name: "智能", exact: true }).click();
+    await popup.getByText("均衡 42%", { exact: true }).click();
+    await reply.waitFor({ state: "hidden", timeout: 4500 });
+    assert.equal(await slider.inputValue(), "42");
+    await popup
+      .locator(".smart-info")
+      .getByText("隐藏 2", { exact: true })
+      .waitFor({ timeout: 6000 });
+    await popup
+      .locator(".smart-info")
+      .getByText("31–41%", { exact: true })
+      .waitFor({ timeout: 2000 });
+    await popup.locator("body").screenshot({ path: ".output/smart.png" });
+    // A single guardian declaration scores 28 despite low confidence.
+    await p.evaluate(() => {
+      const host = document.querySelector("bili-comments").shadowRoot;
+      const thread = document.createElement("bili-comment-thread-renderer");
+      thread.id = "guardian-case";
+      thread.data = {
+        member: { mid: "9101", sign: "本账号由AI托管，管理员：@测试用户" },
+      };
+      thread
+        .attachShadow({ mode: "open" })
+        .appendChild(
+          document.createElement("bili-comment-renderer"),
+        ).textContent = "示例评论";
+      host.append(thread);
+    });
+    const guardian = p.locator("#guardian-case");
+    await guardian
+      .locator('.bilihuman-control[aria-label*="28%"]:visible')
+      .waitFor({ timeout: 4000 });
+    await slider.fill("28");
+    await guardian.locator("bili-comment-renderer").waitFor({ timeout: 4000 });
+    await guardian.evaluate((el) => el.remove());
+    await popup.getByText("保守 30%", { exact: true }).click();
+    await popup.getByRole("button", { name: "隐藏", exact: true }).click();
     await root.waitFor({ state: "hidden" });
+    assert.equal(await root.evaluate((el) => el.style.backgroundColor), "");
     assert.ok(!(await reply.isVisible()));
     assert.ok(!(await p.locator("footer").isVisible()));
     assert.equal(
       await p.locator("bili-comments .bilihuman-control:visible").count(),
       0,
     );
-    await popup.getByText("折叠", { exact: true }).click();
+    await measure("hide");
+    await popup.getByRole("button", { name: "折叠", exact: true }).click();
     await reply.waitFor();
     await root.waitFor({ state: "hidden" });
+    assert.match(
+      await p
+        .locator("bili-comments .bilihuman-control")
+        .first()
+        .evaluate((el) => el.style.backgroundColor),
+      /251, 114, 153/,
+    );
     await p.locator("bili-comments .bilihuman-control").first().click();
     await root.waitFor();
     await p.locator("bili-comments .bilihuman-control").last().click();
@@ -227,12 +411,42 @@ try {
     await popup.getByText("加入白名单").click();
     await p.locator(".video-page-card-small").waitFor();
     await popup.evaluate(() =>
-      chrome.storage.local.set({ "name:303": "合成用户" }),
+      chrome.storage.local.set({
+        "name:303": "合成用户",
+        "photo:303": "a".repeat(40) + ".jpg",
+      }),
     );
     await popup.locator("textarea").fill("202,303");
     await popup.getByText("加入黑名单").click();
-    await popup.getByText("测试用户").waitFor({ timeout: 5000 });
+    await popup
+      .getByText("测试用户")
+      .waitFor({ timeout: 5000 })
+      .catch(async (err) => {
+        console.log(await popup.locator(".account").allTextContents());
+        throw err;
+      });
     await popup.getByText("UID 303").waitFor();
+    await popup.evaluate(() =>
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (value) => {
+            window.copied = value;
+          },
+        },
+      }),
+    );
+    for (const [label, ids] of [
+      ["复制黑名单", "202,303"],
+      ["复制白名单", "101"],
+    ]) {
+      await popup.getByText(label, { exact: true }).click();
+      assert.equal(await popup.evaluate(() => window.copied), ids);
+    }
+    await popup.waitForFunction(
+      () => document.querySelector(".account img")?.naturalWidth > 0,
+      null,
+      { timeout: 5000 },
+    );
     await popup.locator("body").screenshot({ path: ".output/accounts.png" });
     await reply.waitFor({ state: "hidden" });
     await popup.getByText("运行中").click();
@@ -249,16 +463,271 @@ try {
         .then((t) => t.replace(/\s/g, "")),
       "1/1",
     );
-    await popup.close();
+    // Verify profile attribution and current VIP status across the page bridge.
+    const authorNode = p.locator("bili-comment-thread-renderer").first();
+    await authorNode.evaluate((node) => {
+      node.data.member = {
+        mid: "405",
+        sign: "AI智能体 | 监护人：@测试用户",
+        vip: { vipStatus: 1 },
+      };
+    });
+    await root.waitFor({ timeout: 6000 });
+    await authorNode.evaluate((node) => {
+      node.data.member.vip.vipStatus = 0;
+    });
+    await root.waitFor({ state: "hidden", timeout: 6000 });
+    // A weak nickname and a matching local reference give a 20% estimate.
+    const face = "a".repeat(40) + ".jpg";
+    await p
+      .locator("bili-comment-thread-renderer")
+      .first()
+      .evaluate((node, key) => {
+        node.data.member = {
+          mid: "404",
+          uname: "合成养条鲸",
+          vip: { vipStatus: 1 },
+          level_info: { current_level: 2 },
+          avatar: "https://i0.hdslb.com/bfs/face/" + key,
+        };
+      }, face);
+    const configure = (patch) =>
+      popup.evaluate((values) => chrome.storage.local.set(values), patch);
+    await configure({
+      faces: { [face]: Array(192).fill(120) },
+      threshold: 20,
+      action: "fold",
+    });
+    await root.waitFor({ timeout: 5000 });
+    await configure({
+      threshold: 20,
+      faces: {},
+      action: "mark",
+      labels: false,
+    });
+    const lowScore = p.locator(
+      'bili-comments .bilihuman-control[aria-label*="40%"]',
+    );
+    await p.waitForTimeout(300);
+    assert.equal(await lowScore.count(), 0);
+    await configure({
+      labels: true,
+      suspiciousOnly: true,
+      labelStyle: "percent",
+    });
+    await lowScore.waitFor({ timeout: 4000 });
+    assert.equal(await lowScore.getAttribute("data-label-style"), "percent");
+    await configure({ suspiciousOnly: false, labelStyle: "full" });
+    await p.waitForTimeout(400);
+    await p.locator("bili-comments .bilihuman-control").first().click();
+    await p.waitForTimeout(250);
+    await p.screenshot({
+      path: ".output/actions.png",
+      clip: { x: 0, y: 0, width: 365, height: 450 },
+    });
+    // The closed shadow panel has block, allow, then the personal human label.
+    for (let i = 0; i < 3; i++) await p.keyboard.press("Tab");
+    await p.keyboard.press("Enter");
+    await popup.getByText(/本机回放 · 1 个账号/).waitFor({ timeout: 5000 });
+    await popup.getByLabel("个人样本学习").check();
+    await popup.getByText("管理个人样本").click();
+    await popup
+      .getByText("合成养条鲸", { exact: true })
+      .waitFor({ timeout: 4000 });
+    await popup.getByText(/标注时基础分 40%/).waitFor({ timeout: 4000 });
+    await popup.waitForFunction(
+      () => document.querySelector(".account img")?.naturalWidth > 0,
+      null,
+      { timeout: 5000 },
+    );
+    await popup.getByText("对比过滤阈值").click();
+    await popup.locator("body").screenshot({ path: ".output/reviews.png" });
+    const hint = popup.getByRole("button", { name: "查看说明" }).last();
+    await hint.hover();
+    await popup.getByRole("tooltip").waitFor({ timeout: 3000 });
+    await hint.focus();
+    await popup.keyboard.press("Escape");
+    await popup
+      .getByRole("tooltip")
+      .waitFor({ state: "hidden", timeout: 3000 });
+    const query = popup.getByLabel("搜索个人样本");
+    await query.fill("没有这个账号");
+    await popup.getByText("没有符合条件的样本").waitFor({ timeout: 3000 });
+    await query.fill("鲸");
+    const label = popup.getByLabel(/^修改标注/);
+    await label.selectOption("unsure");
+    await popup.getByText(/单列 · 标注时基础分/).waitFor({ timeout: 3000 });
+    await popup.getByLabel("筛选样本").selectOption("unsure");
+    const download = popup.waitForEvent("download", { timeout: 4000 });
+    await popup.getByText("导出备份").click();
+    const backup = await (await download).path();
+    await popup.locator("input[type=file]").setInputFiles(backup);
+    await popup.getByText(/已新增 0 个/).waitFor({ timeout: 4000 });
+    await popup.getByText("撤销", { exact: true }).click();
+    await popup.getByText(/本机回放 · 0 个账号/).waitFor({ timeout: 5000 });
+    await popup.getByLabel("个人样本学习").uncheck();
+    await popup.locator("input[type=file]").setInputFiles(backup);
+    await popup.getByText(/已新增 1 个/).waitFor({ timeout: 4000 });
+    const simulated = Object.fromEntries(
+      Array.from({ length: 20 }, (_, i) => [
+        String(90000 + i),
+        { ai: i < 10, score: i < 10 ? 33 : 40, mixed: false, group: "" },
+      ]),
+    );
+    await popup.locator("input[type=file]").setInputFiles({
+      name: "test.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          format: "bilihuman-reviews-1",
+          rows: { ...simulated, 404: simulated["90000"] },
+        }),
+      ),
+    });
+    await popup
+      .getByText(/已新增 20 个，保留本机重复样本 1 个/)
+      .waitFor({ timeout: 4000 });
+    assert.equal(await label.inputValue(), "unsure");
+    await popup
+      .getByRole("table", { name: "阈值回放对比" })
+      .waitFor({ timeout: 4000 });
+    await popup.locator(".advice").screenshot({ path: ".output/advice.png" });
+    await popup.getByText("应用 34% 阈值").click({ timeout: 4000 });
+    await popup
+      .getByText(/本机回放 · 21 个账号 · 阈值 34%/)
+      .waitFor({ timeout: 4000 });
+    await configure({ reviews: {} });
+
+    await configure({
+      threshold: 30,
+      faces: { [face]: Array(192).fill(120) },
+      action: "fold",
+    });
+    await root.waitFor({ state: "hidden", timeout: 5000 });
+    const control = p.locator("bili-comments .bilihuman-control").first();
+    await control.click();
+    await root.waitFor({ timeout: 5000 });
+    await control.hover();
+    await p
+      .locator("bili-comments .bilihuman-control[data-details-open]")
+      .waitFor({ timeout: 4000 });
+    await p.waitForTimeout(300);
+    await p.screenshot({
+      path: ".output/details.png",
+      clip: { x: 0, y: 0, width: 365, height: 492 },
+    });
+    await p.keyboard.press("Escape");
+    await configure({ action: "hide" });
+    await root.waitFor({ state: "hidden", timeout: 5000 });
+    assert.ok(!(await p.locator("footer").isVisible()));
+    await configure({ action: "mark" });
+    await root.waitFor({ timeout: 5000 });
+    await configure({ action: "fold", allow: ["101", "404"] });
+    // Simulate the two successive snapshots at the consensus boundary.
+    const updateVotes = (yes) =>
+      popup.evaluate(
+        (yes) =>
+          chrome.storage.local.set({
+            block: ["303"],
+            community: true,
+            communityBlock: true,
+            feedback: {
+              at: Date.now(),
+              verified: true,
+              votes: {
+                202: {
+                  yes,
+                  no: 0,
+                  anonymous: 0,
+                  mine: yes === 30 ? "ai" : null,
+                },
+              },
+            },
+          }),
+        yes,
+      );
+    await updateVotes(29);
+    await reply.waitFor({ timeout: 5000 });
+    await updateVotes(30);
+    await popup.getByText("设置", { exact: true }).click();
+    await popup.waitForTimeout(500);
+    assert.equal(await popup.getByText(/社区|撤销提交/).count(), 0);
+    assert.ok(await reply.isVisible());
+    await popup.evaluate(() => chrome.storage.local.set({ community: false }));
+    await p.evaluate(() => {
+      const nav = document.createElement("nav");
+      nav.innerHTML =
+        '<div class="video-item"><a href="/video/abc">Video</a><a href="//space.bilibili.com/303">Author</a></div>';
+      document.body.prepend(nav);
+    });
+    await popup.evaluate(() => chrome.storage.local.set({ action: "hide" }));
+    await p.waitForTimeout(2300);
+    assert.ok(await p.locator("nav .video-item").isVisible());
+    assert.equal(await p.locator("nav .bilihuman-control").count(), 0);
+    // The target must respond to an instruction. Ordinary invitations leave both visible.
+    await authorNode.evaluate((node) => {
+      node.data = {
+        member: { mid: "511", uname: "测试甲" },
+        rpid: 810,
+        content: { members: [{ mid: "512" }], message: "@测试乙 一起来看视频" },
+      };
+    });
+    await reply.evaluate((node) => {
+      node.data = {
+        member: { mid: "512", uname: "测试乙" },
+        rpid: 811,
+        parent: 810,
+        content: { message: "看完了 我准备改掉这个回复习惯，调整话术。" },
+      };
+    });
+    await configure({ action: "fold", threshold: 45, remember: false });
+    await reply.waitFor({ timeout: 5000 });
+    await p.waitForTimeout(2300);
+    assert.ok(await reply.isVisible());
+    await authorNode.evaluate(
+      (node) =>
+        (node.data.content.message =
+          "@测试乙 来学习，看完视频在评论区翻翻学习一遍"),
+    );
+    await reply.waitFor({ state: "hidden", timeout: 5000 });
+    assert.ok(await root.isVisible());
+    await reply.evaluate(
+      (node) => (node.data.content.message = "回复 @测试甲 :你的主人在哪里？"),
+    );
+    await configure({ threshold: 48 });
+    await root.waitFor({ state: "hidden", timeout: 5500 });
+    await authorNode.evaluate(
+      (node) =>
+        (node.data.member.official_verify = { type: 0, desc: "个人认证" }),
+    );
+    await root.waitFor({ timeout: 5500 });
+    await authorNode.evaluate(
+      (node) => (node.data.member.official_verify = { type: -1, desc: "" }),
+    );
+    await root.waitFor({ state: "hidden", timeout: 5500 });
+    await reply.evaluate(
+      (node) => (node.data.content.message = "你不是AI，我知道了"),
+    );
+    await root.waitFor({ timeout: 5500 });
+    await reply.waitFor({ timeout: 5500 });
     await p.evaluate(() => {
       history.pushState({}, "", "/");
       document.body.innerHTML =
-        '<div class="bili-video-card"><a href="/video/BV1"></a><a href="//space.bilibili.com/303"></a></div>';
+        '<div style="width:256px"><div class="bili-video-card"><a href="/video/BV1">视频标题</a><a href="//space.bilibili.com/303">作者</a></div></div>';
     });
     assert.equal((await read(p)).owners, 1);
     assert.equal((await read(p)).roots, 0);
     await p.locator(".bilihuman-control").waitFor({ timeout: 5000 });
     assert.ok(!(await p.locator(".bili-video-card").isVisible()));
+    const cover = p.locator(".bilihuman-cover");
+    assert.equal((await cover.boundingBox()).height, 144);
+    await cover.click();
+    await p.locator(".bili-video-card").waitFor({ timeout: 3000 });
+    await configure({ action: "hide" });
+    await cover.waitFor({ timeout: 4000 });
+    assert.equal((await cover.boundingBox()).height, 144);
+    assert.equal(await cover.getAttribute("aria-hidden"), "true");
+    await popup.close();
     await p.goto("https://message.bilibili.com/");
     await p.waitForTimeout(500);
     await p.evaluate(
@@ -268,6 +737,10 @@ try {
     );
     assert.equal((await read(p)).contacts, 1);
     assert.equal((await read(p)).sessions, 2);
+    if (process.argv.includes("--docs")) {
+      const { capture } = await import("./screenshots.mjs");
+      await capture(ctx, id);
+    }
     console.log("MV3 checks passed");
   }
 } finally {
