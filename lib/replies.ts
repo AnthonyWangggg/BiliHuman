@@ -22,14 +22,14 @@ export function replyInfo(row: any) {
       text,
     );
   const question =
-    /(?:[?？]|要装嘛|装吗|装不装|哪个|哪一个|能不能|能否|帮我|看看|看一下|有没有|怎么|如何|为什么|麻烦你|需要装)/.test(
+    /(?:[?？]|用不用|要不要|安装.{0,12}吗|先备份.{0,10}再装|来这里学学|有用吗|要装嘛|装吗|装不装|哪个|哪一个|能不能|能否|帮我|看看|看一下|有没有|怎么|如何|为什么|麻烦你|需要装)/.test(
       text,
     );
   const answer =
     !!parent &&
-    text.length >= 14 &&
+    (text.length >= 14 || /来啦|我瞧瞧|想试试|学着呢|先备份/.test(text)) &&
     !/^(?:引用|转述|示例|模仿)/.test(text) &&
-    /(?:先挑|先装|能装|装了|建议|装完|先看|翻了|看了|看完|我查|用量|你这边|先别|可以装|搜到|查到|视频里|结论|原因是|解决|第一步|实测|已经|我的建议|你可以|因为|推荐|我会|我先|你需要|分别是)/.test(
+    /(?:我瞧瞧|我看看|想试试|先备份|学着呢|收到了|装着|有用,|先挑|先装|能装|装了|建议|装完|先看|翻了|看了|看完|我查|用量|你这边|先别|可以装|搜到|查到|视频里|结论|原因是|解决|第一步|实测|已经|我的建议|你可以|因为|推荐|我会|我先|你需要|分别是)/.test(
       text,
     );
   return { rid: id, parent, pointsAtAuthor, question, answer };
@@ -66,23 +66,24 @@ export function repeatedAnswers(
     if (!group) groups.set(r.threadId, (group = new Map()));
     group.set(r.rid, r);
   }
-  const result = new Set<string>();
+  const result = new Map<string, 1 | 2>();
   for (const [root, group] of groups) {
     const asker = group.get(root);
     if (
       !asker?.question ||
-      group.size < 4 ||
+      group.size < 2 ||
       new Set([...group.values()].map((r) => r.id)).size !== 2
     )
       continue;
     for (const last of group.values()) {
       if (!last.parent || !last.answer || last.id === asker.id) continue;
+      if (last.parent === root && !result.has(last.id)) result.set(last.id, 1);
       const follow = group.get(last.parent);
       if (!follow?.parent || !follow.question || follow.id !== asker.id)
         continue;
       const first = group.get(follow.parent);
       if (first?.answer && first.id === last.id && first.parent === root)
-        result.add(last.id);
+        result.set(last.id, 2);
     }
   }
   return result;

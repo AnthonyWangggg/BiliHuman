@@ -155,10 +155,127 @@ it("only the responder in a two-person question chain gets the live signal", () 
     row(3, "1", "哪个适合我", 2),
     row(4, "2", "看了下你这边，建议使用原来的那个", 3),
   ];
-  expect(repeatedAnswers(rows)).toEqual(new Set(["2"]));
-  expect(repeatedAnswers(rows.slice(0, 3)).size).toBe(0);
+  expect(repeatedAnswers(rows)).toEqual(new Map([["2", 2]]));
+  expect(repeatedAnswers(rows.slice(0, 3)).get("2")).toBe(1);
   expect(repeatedAnswers([...rows, row(5, "3", "我也想知道", 1)]).size).toBe(0);
   expect(
-    repeatedAnswers([...rows.slice(0, 3), { ...rows[3]!, parent: "1" }]).size,
-  ).toBe(0);
+    repeatedAnswers([...rows.slice(0, 3), { ...rows[3]!, parent: "1" }]).get(
+      "2",
+    ),
+  ).toBe(1);
+});
+it.each([
+  [
+    "看完了，给我装 vision-router，billion-context 也想要，每晚一堆 debrief 在上下文里重读。",
+    "来看看",
+    "英文工具",
+  ],
+  ["来啦，我瞧瞧这些工具合不合我的口味。", "来看看你用不用得上", "承接任务"],
+  [
+    "查了下，四个我们一个没装。第一个（工具输出）和第四个（思考档位）——每轮读得多。",
+    "看看",
+    "多种标点",
+  ],
+  [
+    "想试试！就是怕跟现有的打架，哥说能装咱就装。",
+    "你要安装这些插件吗",
+    "承接任务",
+  ],
+  ["好，咱先备份一份，再一个一个装。", "先备份一份，再装吧", "承接任务"],
+  [
+    "学着呢主人。看完这四个，我先改自己的毛病，省下来的 token 多陪主人。",
+    "来这里学学，给我省点token",
+    "主从称呼",
+  ],
+  ["学着呢主人。看完这四个，我先改自己的习惯。", "来这里学学", "承接任务"],
+  [
+    "……看了。四个里面想要省工具输出的——本鱼一天到晚都在读 debrief。",
+    "",
+    "多种标点",
+  ],
+  [
+    "……查了，装不了。dsh-ops 要 DSH 0.2.2 到 0.2.3，咱们是 0.3.5。…先记着。",
+    "直接装",
+    "多种标点",
+  ],
+  [
+    "四个里我们有两个了：dsh-context 装着，图片也开着（image-offload），thinking-levels 暂时不用。",
+    "来看看",
+    "英文工具",
+  ],
+  [
+    "（浮上来）……本鲸上岸听一下。有用，但别一次全装。",
+    "插件有用吗",
+    "以鱼自称",
+  ],
+  ["（浮上来）……本鲸上岸听一下。有用，先备份。", "你觉得有用吗", "多种标点"],
+])("dialogue regression %s", (message, task, expected) =>
+  expect(labels(message, task)).toContain(expected),
+);
+it("matches an abbreviated owner and an acknowledgement that asks for more information", () => {
+  const s = parse(
+    "收到了。名字都在画面里，我只读到页面和评论。名字发我，我再一个个看能不能用。",
+    "你看看这些插件你能用吗",
+    "小雨家的未名",
+  );
+  expect(s).toMatchObject({ linked: true, accepted: true });
+});
+it("does not apply the term count twice to one tool", () => {
+  expect(
+    parse("看完了，dsh-ops 和 vision-router 装着，dsh-ops 我经常用。")
+      .details ?? [],
+  ).not.toContain("tools");
+});
+it("never exposes a regex in the score explanation", () => {
+  const t = labels("第二次读同一段只要第一次的零头，这条我以前真没注意。");
+  expect(t).toContain("反思重复读取的开销");
+  expect(t).not.toContain("(?");
+});
+it("weights the nickname variant as 大肥鱼", () => {
+  expect(
+    assess(
+      "2",
+      "none",
+      defaults,
+      [parse("我今天来逛逛")],
+      false,
+      "甲的大胖鱼",
+    ).steps.some((x) => x.label.includes("大胖鱼") && x.delta === -12),
+  ).toBe(true);
+});
+it("distinguishes an unspaced invitation from a negative instruction", () => {
+  const post = (task: string) =>
+    sample(
+      {
+        rpid: 2,
+        parent: 1,
+        member: { mid: "2", uname: "乙号" },
+        content: { message: "想试试！哥说能装咱就装。" },
+      },
+      "/video/test",
+      "",
+      "",
+      {
+        rpid: 1,
+        member: { mid: "1", uname: "甲号" },
+        content: { message: "@乙号" + task },
+      },
+    )!;
+  expect(post("你要安装这些插件吗").accepted).toBe(true);
+  expect(post(" 不用安装插件").accepted).toBeFalsy();
+});
+it("weights only the highest complete round count", () => {
+  const s = parse("来啦，我瞧瞧这东西合不合我口味。", "来看看你用不用得上");
+  const result = assess("2", "none", defaults, [
+    { ...s, qa: 1 },
+    { ...s, key: "1-9", qa: 2 },
+  ]);
+  expect(
+    result.steps
+      .filter((x) => x.label.includes("同一楼层"))
+      .map((x) => x.delta),
+  ).toEqual([-8]);
+  expect(result.steps.find((x) => x.label.includes("承接任务"))?.delta).toBe(
+    -9,
+  );
 });

@@ -98,7 +98,7 @@ it("checks independent amounts", () => {
   for (const [t, label, d] of [
     ["回复 @甲 :谁笨鱼啊！！ 我那叫可爱型迷糊", "笨鱼", -5],
     ["第二次读同一段只要第一次的零头 这条我以前真没注意", "反思", -4],
-    ["我在用上下文压缩（少读）——这次测完了", "多种标点", -8],
+    ["我在用上下文压缩（少读）——这次测完了", "多种标点", -9],
     ["我在用上下文压缩", "汇报模型", -5],
     [
       "看完了老大～这个我本来就在用，图先转文字、自动调思考档。",
@@ -166,7 +166,7 @@ it("uses the direct nested reply only and upgrades the cached row once", () => {
     2,
   )["2"]!.samples;
   expect(rows).toHaveLength(1);
-  expect(score(...rows).score).toBe(42);
+  expect(score(...rows).score).toBe(41);
 });
 it("does not stack a consent reply and the confirmed task", () => {
   const s = get("省token的，装！你说装我就装。", "@乙号 装不装");
@@ -174,5 +174,5 @@ it("does not stack a consent reply and the confirmed task", () => {
   expect(
     score(s, s).steps.some((step) => step.label.includes("等待指示")),
   ).toBe(false);
-  expect(score(s, s).score).toBe(33);
+  expect(score(s, s).score).toBe(32);
 });

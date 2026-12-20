@@ -752,9 +752,23 @@ try {
     await root.waitFor({ timeout: 5500 });
     await reply.waitFor({ state: "hidden", timeout: 5500 });
     await p
-      .locator('bili-comments .bilihuman-control[aria-label*="42%"]')
+      .locator('bili-comments .bilihuman-control[aria-label*="38%"]')
       .first()
       .waitFor({ timeout: 5500 });
+    const view = p.viewportSize();
+    await p.setViewportSize({ width: 248, height: 640 });
+    const breakdown = p
+      .locator('bili-comments .bilihuman-control[aria-label*="38%"]')
+      .first();
+    await breakdown.hover();
+    await p
+      .locator("bili-comments .bilihuman-control[data-details-open]")
+      .first()
+      .waitFor({ timeout: 5000 });
+    await p.waitForTimeout(300);
+    await p.screenshot({ path: ".output/compact-breakdown.png" });
+    await p.keyboard.press("Escape");
+    if (view) await p.setViewportSize(view);
     // A third participant cancels the live two-party inference.
     await authorNode.evaluate((node) => {
       node.data = {
@@ -789,7 +803,7 @@ try {
       }
     });
     await p
-      .locator('bili-comments .bilihuman-control[aria-label*="44%"]')
+      .locator('bili-comments .bilihuman-control[aria-label*="42%"]')
       .first()
       .waitFor({ timeout: 6000 });
     await authorNode.evaluate((node) => {
@@ -806,7 +820,7 @@ try {
       };
     });
     await p
-      .locator('bili-comments .bilihuman-control[aria-label*="44%"]')
+      .locator('bili-comments .bilihuman-control[aria-label*="42%"]')
       .first()
       .waitFor({ state: "hidden", timeout: 6000 });
     await authorNode.evaluate((node) =>

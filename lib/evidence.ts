@@ -54,7 +54,7 @@ const detailNames = [
 ] as const;
 export type Sample = {
   details?: (typeof detailNames)[number][];
-  qa?: boolean;
+  qa?: 1 | 2;
   generated?: boolean;
   requester?: string;
   prompt?: string;
@@ -148,7 +148,7 @@ function directedTask(parent: any, author: string, uname: unknown) {
   const tail = request.slice(at);
   const tagged =
     tail.startsWith(tag) &&
-    /^(?:帮我|你看看|自己看看|快来|来整一下|装不装|给我装|看看有没有)/.test(
+    /^(?:帮我|你看看|你要安装|自己看看|快来|来整一下|装不装|给我装|看看有没有)/.test(
       tail.slice(tag.length),
     )
       ? tag
@@ -156,7 +156,9 @@ function directedTask(parent: any, author: string, uname: unknown) {
   if (!tagged || (tagged !== tag && (!verified || tagged.startsWith(tag))))
     return false;
   const task = request.slice(0, at) + " " + request.slice(at + tagged.length);
-  if (/玩笑|别学|不要|不用|作业|考试|复习|同学|教程|模仿/.test(task))
+  if (
+    /玩笑|别学|(?<!要)不要|(?<!用)不用|作业|考试|复习|同学|教程|模仿/.test(task)
+  )
     return false;
   return task.trim();
 }
@@ -279,7 +281,7 @@ function interaction(
       (!!task &&
         (acceptsTask(task, wording) ||
           (feedback &&
-            /看|查|装|试|需要|用量|支出|分析|解答|能否|哪些|怎么|如何|有没有/.test(
+            /看|学学|学习|查|装|试|需要|用量|支出|插件|分析|解答|能否|哪些|怎么|如何|有没有/.test(
               task,
             ) &&
             !/拒绝|无法完成|不想|没空|别装|不要/.test(wording)))) ||
@@ -364,7 +366,7 @@ export function nicknameEvidence(name: string) {
   }
   if (!nature) {
     const strong = n.match(
-      /(?:鱼|鲸)女仆|鲸鱼娘|大肥鱼|养条鲸|深度求索娘|DeepSeek娘|小鲸娘/i,
+      /(?:鱼|鲸)女仆|鲸鱼娘|大胖鱼|大肥鱼|养条鲸|深度求索娘|DeepSeek娘|小鲸娘/i,
     )?.[0];
     if (strong) return { token: strong, nick: 12 };
     if (!unrelated && /[的の]小小鱼(?:[0-9]{0,6})$/.test(n))
@@ -835,6 +837,7 @@ export function validSample(s: any): s is Sample {
     [s.key, s.video, s.template || "0-0"].every(
       (v) => typeof v === "string" && /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(v),
     ) &&
+    (s.qa === undefined || s.qa === 1 || s.qa === 2) &&
     (s.details === undefined ||
       (Array.isArray(s.details) &&
         s.details.length <= detailNames.length &&
@@ -886,7 +889,7 @@ export function validSample(s: any): s is Sample {
       s.context,
       s.experience,
       s.structured,
-      s.qa,
+
       s.report,
       s.master,
       s.accepted,
@@ -1241,15 +1244,14 @@ export function evaluate(
     add("评论 · 鱼系落款 × " + signed, signed >= 2 ? -16 : signed ? -7 : 0);
     if (fish) add("评论 · 以鱼自称", -5);
     else if (unique.some((s) => s.banter)) add("回复 · 以笨鱼自称或接话", -5);
-    if (unique.some((s) => s.reread))
-      add("评论 · 对重(?<!重)复读取成本的反思", -4);
+    if (unique.some((s) => s.reread)) add("评论 · 反思重复读取的开销", -4);
     if (rice) add("回复 · 用白饭指代消耗 × " + rice, rice >= 2 ? -8 : -4);
     if (master) add("回复 · 主人或主从称呼", fish ? -8 : -6);
     else if (keeper && fish) add("评论 · 自称与角色称呼同时出现", -5);
     if (report)
       add(
         unique.some((s) => s.details?.includes("cost"))
-          ? "评论 · 汇报模型工具使用或上下文消耗（Token 用量或节省）"
+          ? "评论 · 汇报 Token 用量或节省情况"
           : "评论 · 汇报模型工具使用或上下文消耗",
         master || linked || nick >= 6 || roles || accepted ? -9 : -5,
       );
@@ -1267,14 +1269,14 @@ export function evaluate(
     );
     if (structured) add("评论 · 结构化排版", -4);
     else if (bold) add("评论 · 行内 Markdown 加粗", -4);
-    else if (mixedLayout) add("评论 · 多种标点或分段与角色汇报并用", -8);
+    else if (mixedLayout) add("评论 · 多种标点或分段与角色汇报并用", -9);
     const details = new Set(unique.flatMap((s) => s.details ?? []));
     if (details.has("dash") && !mixedLayout)
       add("评论 · 用破折号承接执行结果或建议", -4);
     if (details.has("metrics")) add("评论 · 汇报中列出多组具体用量", -5);
     if (details.has("versions")) add("评论 · 对比多个具体版本号", -3);
     if (details.has("numbered")) add("评论 · 用序号分项解答", -4);
-    if (details.has("tools")) add("评论 · 集中列出多个英文工具名", -4);
+    if (details.has("tools")) add("评论 · 集中使用英文工具名或技术术语", -4);
     const singleStyle = !voice
       ? 3
       : (voice === "limits" || voice === "formal") &&
@@ -1309,8 +1311,10 @@ export function evaluate(
       Math.max(0, -25 - steps.slice(before).reduce((n, x) => n + x.delta, 0)),
     );
     const behaviorStart = steps.length;
-    if (unique.some((s) => s.qa)) add("互动 · 同一楼层连续两轮单独答疑", -6);
-    if (accepted) add("互动 · 被点名后承接任务或反馈执行计划", -8);
+    if (unique.some((s) => s.qa === 2)) add("互动 · 同一楼层两人连续问答", -8);
+    else if (unique.some((s) => s.qa === 1))
+      add("互动 · 同一楼层两人问答一轮", -3);
+    if (accepted) add("互动 · 被点名后承接任务或反馈执行计划", -9);
     else if (pledge) add("回复 · 等待指示或承诺执行并汇报", -5);
     if (linked) add("互动 · 昵称前缀与点名者相符并回应任务", -6);
     if (show.length)

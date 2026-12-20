@@ -428,8 +428,8 @@ section header b{white-space:normal;max-width:100%;box-sizing:border-box}
 button.dot::before{content:"";display:block;background:currentColor;border-radius:50%;width:8px;height:8px;margin:auto}
 section b{font-variant-numeric:tabular-nums;white-space:nowrap;border-radius:6px;padding:0 5px}
 section small{display:block;font-size:12px;line-height:1.6;color:#546a80;margin:4px 0 8px}
-section article{padding:4px 0;border-top:1px solid #e6eef6}
-section article strong{font-variant-numeric:tabular-nums}
+section article{display:grid;grid-template-columns:minmax(0,1fr) max-content;overflow-wrap:anywhere;padding:4px 0;border-top:1px solid #e6eef6}
+section article strong{white-space:nowrap;word-break:normal;text-align:right;font-variant-numeric:tabular-nums}
 section .negative{color:#ad2149}
 section .positive{color:#007354}
 p{margin:0 0 6px;white-space:pre-line}`;
@@ -772,7 +772,7 @@ p{margin:0 0 6px;white-space:pre-line}`;
       if (!sample || sample.generated) continue;
       local.set(id, [
         ...(local.get(id) ?? []),
-        answers.has(id) ? { ...sample, qa: true } : sample,
+        answers.has(id) ? { ...sample, qa: answers.get(id) } : sample,
       ]);
       const key = id + ":" + sample.key;
       if (cfg.remember && batch.length < 600 && !observed.has(key)) {
