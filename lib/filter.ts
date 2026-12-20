@@ -1,5 +1,5 @@
 import { hoverDetails } from "./hover";
-import { replyCounts } from "./replies";
+import { replyCounts, repeatedAnswers } from "./replies";
 import {
   revise,
   labels,
@@ -765,11 +765,15 @@ p{margin:0 0 6px;white-space:pre-line}`;
         rendered.delete(el);
       }
     const signals = new Map<string, Signal>();
+    const answers = repeatedAnswers(rows);
     const local = new Map<string, Sample[]>();
     const batch: [string, Sample][] = [];
     for (const { id, sample } of rows) {
       if (!sample || sample.generated) continue;
-      local.set(id, [...(local.get(id) ?? []), sample]);
+      local.set(id, [
+        ...(local.get(id) ?? []),
+        answers.has(id) ? { ...sample, qa: true } : sample,
+      ]);
       const key = id + ":" + sample.key;
       if (cfg.remember && batch.length < 600 && !observed.has(key)) {
         observed.add(key);
@@ -783,6 +787,8 @@ p{margin:0 0 6px;white-space:pre-line}`;
           (sample.performance && !prior.performance) ||
           (sample.cadence && sample.cadence !== prior.cadence) ||
           (sample.acting && sample.acting !== prior.acting) ||
+          (sample.details && sample.details.join() !== prior.details?.join()) ||
+          (sample.role && !prior.role) ||
           (sample.master && !prior.master) ||
           (sample.fish && !prior.fish) ||
           (sample.accepted && !prior.accepted) ||

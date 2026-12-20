@@ -8,6 +8,9 @@ export interface Target {
   rid?: string;
   parent?: string;
   pointsAtAuthor?: boolean;
+  threadId?: string;
+  question?: boolean;
+  answer?: boolean;
   id: string;
   signal: Signal;
   anchor?: HTMLElement;
@@ -29,6 +32,9 @@ function identity(el: Element) {
         rid?: string;
         parent?: string;
         pointsAtAuthor?: boolean;
+        threadId?: string;
+        question?: boolean;
+        answer?: boolean;
         signal: Signal;
         face?: string;
         verified?: boolean;
@@ -40,7 +46,7 @@ function identity(el: Element) {
     | undefined;
   function receive(e: Event) {
     const raw = (e as CustomEvent).detail;
-    if (typeof raw !== "string" || raw.length > 1300) return;
+    if (typeof raw !== "string" || raw.length > 2400) return;
     try {
       const [id, s, name, sample, face, vip, level, link, verified] =
         JSON.parse(raw);
@@ -63,6 +69,11 @@ function identity(el: Element) {
           signal: s,
           rid: uid(link?.rid),
           parent: uid(link?.parent),
+          threadId:
+            uid(link?.threadId) ??
+            (!uid(link?.parent) ? uid(link?.rid) : undefined),
+          question: link?.question === true,
+          answer: link?.answer === true,
           pointsAtAuthor: link?.pointsAtAuthor === true,
           vip: vip === true,
           verified: verified === true,

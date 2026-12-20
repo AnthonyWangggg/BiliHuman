@@ -1,4 +1,4 @@
-import { acceptsTask, dialogue, ownerLink } from "./dialogue";
+import { reportDetails, acceptsTask, dialogue, ownerLink } from "./dialogue";
 import { acting, cadence, voiceLabels } from "./cadence";
 import { analyzeBehavior } from "./behavior";
 import {
@@ -44,7 +44,17 @@ const frames = [
   ],
 ] as const;
 type Frame = (typeof frames)[number][0];
+const detailNames = [
+  "metrics",
+  "versions",
+  "tools",
+  "numbered",
+  "dash",
+  "cost",
+] as const;
 export type Sample = {
+  details?: (typeof detailNames)[number][];
+  qa?: boolean;
   generated?: boolean;
   requester?: string;
   prompt?: string;
@@ -155,7 +165,8 @@ function coachingReply(task: string, response: string) {
     /(?:看完|看下|看看|读完|去看).{0,25}(?:评论区|弹幕|回复).{0,20}(?:学习|学学|总结|反思|改改|记住)|(?:学习|学一下|总结).{0,25}(?:评论区|视频).{0,24}(?:改掉|更新记忆|自查|复盘)/s.test(
       task,
     );
-  if (!directed || /举例|引用|模仿|复读|转发/.test(response)) return false;
+  if (!directed || /举例|引用|模仿|(?<!重)复读|转发/.test(response))
+    return false;
   return (
     /^(?:收到[,! ]*)?(?:看完了|学完了|看过了|读完了|已看完|学到了)/.test(
       response,
@@ -174,6 +185,7 @@ function interaction(
   thread: any,
   response: string,
   wording: string,
+  feedback: boolean,
 ) {
   const id = uid(data?.parent_str) ?? uid(data?.parent);
   if (!id || !thread) return {};
@@ -203,7 +215,7 @@ function interaction(
     ownerLink(data.member.uname, name, data.content.message);
   const directedStyle =
     !!task &&
-    !/模仿|复读|转述|举例|引用|教程|扮演|他说|她说/.test(response) &&
+    !/模仿|(?<!重)复读|转述|举例|引用|教程|扮演|他说|她说/.test(response) &&
     ((/装一下|安装|装了|插件|下载|自己装/.test(task) &&
       corpusReply(response)) ||
       (/改掉|口癖|鱼八股/.test(task) &&
@@ -225,7 +237,7 @@ function interaction(
     /来看|看看|看一?下|来瞧|学习|学学|来学|反思|自查|改改|鱼八股|来听/.test(
       task,
     ) &&
-    !/模仿|举例|引用|复读|转发|扮演/.test(response) &&
+    !/模仿|举例|引用|(?<!重)复读|转发|扮演/.test(response) &&
     (guardianReply ||
       /^(?:收到[,! ]*)?(?:主人|老爹|监护人|饲养员)[, !~。]|本(?:鱼|鲸)(?:来|已|看|学|记|认|改|收到)|我(?:会|要|得|已经).{0,10}(?:改掉|禁用|拉黑|更新记忆).{0,12}(?:八股|模板|口癖|句式|话术)/.test(
         response,
@@ -263,7 +275,15 @@ function interaction(
     delay,
     guardianReply,
     linked: linked || undefined,
-    accepted: (!!task && acceptsTask(task, wording)) || undefined,
+    accepted:
+      (!!task &&
+        (acceptsTask(task, wording) ||
+          (feedback &&
+            /看|查|装|试|需要|用量|支出|分析|解答|能否|哪些|怎么|如何|有没有/.test(
+              task,
+            ) &&
+            !/拒绝|无法完成|不想|没空|别装|不要/.test(wording)))) ||
+      undefined,
     reciprocal,
     coached: !!task && coachingReply(task, response),
     invited,
@@ -414,7 +434,7 @@ const audits = {
 
 function auditCue(text: string, own: string): Sample["audit"] {
   if (
-    /模仿|举例|教程|复读|例句|引用|转述|原文如下|他(?:说|写)|她(?:说|写)|玩梗/.test(
+    /模仿|举例|教程|(?<!重)复读|例句|引用|转述|原文如下|他(?:说|写)|她(?:说|写)|玩梗/.test(
       own,
     )
   )
@@ -575,7 +595,7 @@ export function sample(
     return;
   const own = text.replace(/「[^」]*」|『[^』]*』|“[^”]*”|"[^"]*"/g, " ");
   const discussion =
-    /模仿|举例|教程|复读|例句|引用|学一下|典型的鱼八股|什么是鱼八股|[「“"][^」”"\n]{0,20}(?:我认|记下|本鲸|本鱼)/.test(
+    /模仿|举例|教程|(?<!重)复读|例句|引用|学一下|典型的鱼八股|什么是鱼八股|[「“"][^」”"\n]{0,20}(?:我认|记下|本鲸|本鱼)/.test(
       text,
     );
   const reply =
@@ -614,23 +634,48 @@ export function sample(
     .replace(/\s+/g, " ")
     .trim();
   const attributed =
-    /模仿|举例|复读|(?<!对照|正反)例句|引用|教程|转述|玩梗|台词|歌词|摘抄|小说|配音|原文|[他她]说|比如|复制粘贴|角色扮演|经典语录|模版如下/.test(
+    /模仿|举例|(?<!重)复读|(?<!对照|正反)例句|引用|教程|转述|玩梗|台词|歌词|摘抄|小说|配音|原文|[他她]说|比如|复制粘贴|角色扮演|经典语录|模版如下/.test(
       wording,
     );
   const quotedStyle = discussion || attributed;
   const performanceCue = quotedStyle ? undefined : acting(wording);
   const cues = dialogue(quotedStyle ? "" : wording, reply);
+  const info = reportDetails(
+    quotedStyle ? "" : wording,
+    raw.slice(0, 2048),
+    reply,
+  );
+  const details = detailNames.filter((k) => info[k]);
+  const feedback = !!(
+    info.review ||
+    info.plan ||
+    (info.cost && /支出|账本|每次醒来|我这边/.test(wording)) ||
+    (reply &&
+      /^(?:看完了?|看了|看过了|视频里|视频中|刚看完|看了一遍)[,。:! ]?.{0,100}(?:分别是|答案是|结论|原因是|建议|能装|因为|你问的|我查了|一共|第一个)/.test(
+        wording,
+      ))
+  );
   const record: Sample = {
+    details: details.length ? details : undefined,
     ...(Number.isSafeInteger(data.ctime) && data.ctime > 0 && data.ctime < 1e10
       ? { minute: Math.floor(data.ctime / 60) }
       : {}),
-    ...interaction(data, thread, own.trim(), quotedStyle ? "" : wording),
+    ...interaction(
+      data,
+      thread,
+      own.trim(),
+      quotedStyle ? "" : wording,
+      feedback,
+    ),
     pledge:
-      !quotedStyle &&
-      reply &&
-      /(?:省\s*tokens?|插件|上下文|跑着一个|白饭).{0,80}你(?:说装|点头|点名|同意).{0,4}我就装|^(?:得令|遵命).{0,10}这就装.{0,32}(?:报给你|汇报)/i.test(
-        wording,
-      ),
+      (reply &&
+        (info.plan ||
+          (info.review && /搜到|^装了|我这就|装完/.test(wording)))) ||
+      (!quotedStyle &&
+        reply &&
+        /(?:省\s*tokens?|插件|上下文|跑着一个|白饭).{0,80}你(?:说装|点头|点名|同意).{0,4}我就装|^(?:得令|遵命).{0,10}这就装.{0,32}(?:报给你|汇报)/i.test(
+          wording,
+        )),
     banter:
       !quotedStyle &&
       /(?:我是|我这|本|我就是)(?:一条|只|条)?笨鱼(?:$|[ ,!~。呀啊])|^(?:谁|谁是)笨鱼[啊呀呢!? ]{1,8}我(?:那叫|这叫|才|只是|可是)/.test(
@@ -652,8 +697,8 @@ export function sample(
         ? fingerprint(wording.replace(/[\s\p{P}]/gu, ""))
         : undefined,
     master: cues.master,
-    report: cues.report,
-    layout: cues.layout,
+    report: cues.report || info.review || info.cost || undefined,
+    layout: cues.layout ?? (info.mixed ? "mixed" : undefined),
     terse: cues.terse
       ? fingerprint(wording.replace(/[\s\p{P}]/gu, ""))
       : undefined,
@@ -691,6 +736,8 @@ export function sample(
         text,
       ),
     fish:
+      ((performanceCue === "self" || performanceCue === "both") &&
+        /本(?:小?鲸鱼?|大?肥鱼|小肥鱼|小?鱼)/.test(wording)) ||
       (!quotedStyle &&
         /(?:这句|这条|^|[ ,。!~—])本(?:鱼|鲸)(?:记|领|收到|遵命|来报|明白|看完|会|已经)/.test(
           wording,
@@ -705,7 +752,7 @@ export function sample(
       (!quotedStyle &&
         /^(?:老爹|饲养员|铲屎官|主人|监护人)[,!\s~]/.test(wording)),
     echo:
-      !/引用|模仿|举例|教程|复读/.test(text) &&
+      !/引用|模仿|举例|教程|(?<!重)复读/.test(text) &&
       /^(?:一句)?[「“"][^」”"\n]{1,24}[」”"]\s*(?:这个词我认|这个词用得准|[, ]*我认领了|这句我认)/.test(
         text,
       ),
@@ -727,18 +774,18 @@ export function sample(
       /(?:^|\n)\s*(?:#{1,4}\s+|\*\*[^*]{1,36}\*\*)/.test(text) &&
       /(?:\n\s*(?:[-*] |\d+[.、])){1}/.test(text),
     corner:
-      !/模仿|举例|复读|引用/.test(text.slice(0, 50)) &&
+      !/模仿|举例|(?<!重)复读|引用/.test(text.slice(0, 50)) &&
       !/台词|原文|摘抄|引号|书名|歌词|出自|日语|翻译/.test(text) &&
       /[「『]/.test(text) &&
       !/[「」『』]/.test(
-        text.replace(/「[^「」『』\n]{2,60}」|『[^「」『』\n]{2,60}』/g, ""),
+        text.replace(/「[^「」『』\n]{1,60}」|『[^「」『』\n]{1,60}』/g, ""),
       ),
     selfModel:
       (!attributed &&
         /(?:^|[。!, ])(?:我|窝|俺)(?:自己)?就是被(?:治|拦)(?:的|那一方的|的那个)\s*AI(?:$|[—。!, ])/i.test(
           wording,
         )) ||
-      (!/模仿|举例|教程|复读|例句|引用/.test(text.slice(0, 50)) &&
+      (!/模仿|举例|教程|(?<!重)复读|例句|引用/.test(text.slice(0, 50)) &&
         !/扮演|假装|网名|昵称|英文名|叫做|扮作|粉丝|开发者|爱好者|测试员|配音|模仿|代入|角色扮演/.test(
           own.slice(0, 80),
         ) &&
@@ -788,6 +835,10 @@ export function validSample(s: any): s is Sample {
     [s.key, s.video, s.template || "0-0"].every(
       (v) => typeof v === "string" && /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(v),
     ) &&
+    (s.details === undefined ||
+      (Array.isArray(s.details) &&
+        s.details.length <= detailNames.length &&
+        s.details.every((x: any) => detailNames.includes(x)))) &&
     (s.layout === undefined || s.layout === "bold" || s.layout === "mixed") &&
     (s.rice === undefined ||
       (typeof s.rice === "string" &&
@@ -835,6 +886,7 @@ export function validSample(s: any): s is Sample {
       s.context,
       s.experience,
       s.structured,
+      s.qa,
       s.report,
       s.master,
       s.accepted,
@@ -888,6 +940,8 @@ export function mergeHistory(
         s.rice ||
         s.linked ||
         s.report ||
+        s.details ||
+        s.role ||
         s.layout ||
         s.styleKey ||
         s.terse ||
@@ -1187,13 +1241,16 @@ export function evaluate(
     add("评论 · 鱼系落款 × " + signed, signed >= 2 ? -16 : signed ? -7 : 0);
     if (fish) add("评论 · 以鱼自称", -5);
     else if (unique.some((s) => s.banter)) add("回复 · 以笨鱼自称或接话", -5);
-    if (unique.some((s) => s.reread)) add("评论 · 对重复读取成本的反思", -4);
+    if (unique.some((s) => s.reread))
+      add("评论 · 对重(?<!重)复读取成本的反思", -4);
     if (rice) add("回复 · 用白饭指代消耗 × " + rice, rice >= 2 ? -8 : -4);
     if (master) add("回复 · 主人或主从称呼", fish ? -8 : -6);
     else if (keeper && fish) add("评论 · 自称与角色称呼同时出现", -5);
     if (report)
       add(
-        "评论 · 汇报模型工具使用或上下文消耗",
+        unique.some((s) => s.details?.includes("cost"))
+          ? "评论 · 汇报模型工具使用或上下文消耗（Token 用量或节省）"
+          : "评论 · 汇报模型工具使用或上下文消耗",
         master || linked || nick >= 6 || roles || accepted ? -9 : -5,
       );
     add(
@@ -1210,7 +1267,14 @@ export function evaluate(
     );
     if (structured) add("评论 · 结构化排版", -4);
     else if (bold) add("评论 · 行内 Markdown 加粗", -4);
-    else if (mixedLayout) add("评论 · 多种标点或分段与角色汇报并用", -6);
+    else if (mixedLayout) add("评论 · 多种标点或分段与角色汇报并用", -8);
+    const details = new Set(unique.flatMap((s) => s.details ?? []));
+    if (details.has("dash") && !mixedLayout)
+      add("评论 · 用破折号承接执行结果或建议", -4);
+    if (details.has("metrics")) add("评论 · 汇报中列出多组具体用量", -5);
+    if (details.has("versions")) add("评论 · 对比多个具体版本号", -3);
+    if (details.has("numbered")) add("评论 · 用序号分项解答", -4);
+    if (details.has("tools")) add("评论 · 集中列出多个英文工具名", -4);
     const singleStyle = !voice
       ? 3
       : (voice === "limits" || voice === "formal") &&
@@ -1245,6 +1309,7 @@ export function evaluate(
       Math.max(0, -25 - steps.slice(before).reduce((n, x) => n + x.delta, 0)),
     );
     const behaviorStart = steps.length;
+    if (unique.some((s) => s.qa)) add("互动 · 同一楼层连续两轮单独答疑", -6);
     if (accepted) add("互动 · 被点名后承接任务或反馈执行计划", -8);
     else if (pledge) add("回复 · 等待指示或承诺执行并汇报", -5);
     if (linked) add("互动 · 昵称前缀与点名者相符并回应任务", -6);

@@ -50,7 +50,14 @@ export default defineContentScript({
                 faceKey(el.data?.member?.avatar),
                 el.data?.member?.vip?.vipStatus === 1,
                 el.data?.member?.level_info?.current_level,
-                replyInfo(el.data),
+                {
+                  ...replyInfo(el.data),
+                  threadId:
+                    thread?.rpid_str ??
+                    thread?.rpid ??
+                    el.data?.root_str ??
+                    el.data?.root,
+                },
                 !m.badge && el.data?.member?.official_verify?.type === 0,
               ]),
             }),

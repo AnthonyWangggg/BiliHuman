@@ -37,10 +37,21 @@ export function dialogue(
       t,
     );
   const address =
-    /^(?:回复|回|报告|遵命[, ]*|收到[, ]*|好的?[, ]*)?(?:主人(?:大人)?|饲养员|监护人|铲屎官)(?=$|[,。!~:… ]|这|那|您|请|我|本|你|快|先|要|看|已经|放心|今天|刚|早|晚|好|吩咐)/.test(
+    /^(?:回复|回|报告|遵命[, ]*|收到[, ]*|好的?[, ]*)?(?:主人(?:大人)?|饲养员|监护人|铲屎官)(?=$|[,。!~:… ]|这|那|您|请|我|本|你|快|先|要|看|已经|放心|今天|刚|早|晚|好|吩咐|说的|报给|问的|让)/.test(
       t,
     ) && !/主人(?:公|翁|家|要是|的)|宠物|寻主|走失|领养|小狗|狗狗|猫咪/.test(t);
+  const honorific =
+    reply &&
+    !/主人公|主人翁|宠物|寻主|走失|领养|老板娘/.test(t) &&
+    /(?:^|[,。!?~ ]|看到|看到了|看完了|明白了|收到啦|收到|回禀|报告)(?:主人(?:大人)?|老大|主上|主公|饲主|御主|指挥官|老板|大人|少爷|大小姐|家主|饲养员|铲屎官|队长|长官|管理员)(?=[,。!?~ ]|装之前|您|让我|吩咐|放心|说的|报给|要的|交代|问的|我这就|先备份)/.test(
+      t,
+    ) &&
+    (tech ||
+      /插件|装之前|看完了|我这就|备份|请指示|已完成|遵命|执行|汇报|查完了|看到了主人/.test(
+        t,
+      ));
   const master =
+    honorific ||
     (address &&
       (reply || tech || /^回(?:复)?主人|本(?:鱼|鲸|喵|龙)|遵命/.test(t))) ||
     (reply && /^(?:看完了?[ ,]*)?老大[,~! ]/.test(t) && tech);
@@ -127,4 +138,94 @@ export function acceptsTask(task: string, t: string) {
       t,
     )
   );
+}
+
+// Use the original glyphs for list markers. NFKC turns circled digits into digits.
+export function reportDetails(t: string, original: string, reply: boolean) {
+  if (
+    !t ||
+    /教程|语法示例|示范|模仿|表情包|举例|扮演|登录|鉴权|令牌|钱包|币价|代币|区块链|访问密钥|试卷/.test(
+      t,
+    )
+  )
+    return {};
+  const tokenCost =
+    /(?:省|节约|节省|节约了|消耗|耗费|消减|压缩|减少|降低|支出|吃掉|烧|花|节流|重读|缓存读|节省了|少花|少用|吞掉|砍掉|节省近|输入|输出|用掉|用了|耗掉|浪费|回收)(?:了|下|掉|点|大约|约|大量|近|将近|接近|好几|不少|很多|巨量|更多|大量的|一半|[\d.千万百亿一二三四五六七八九十几多左右k% ]){0,14}(?:tokens?\b|词元)|(?:tokens?|词元)(?:的|总| )*(?:缓存读|开销|用量|支出|账单|账本|花费|消耗|成本|费用|预算|耗费|烧得|花得|花的|的缓存读)/i.test(
+      t,
+    );
+  const directed =
+    /^@|^(?:麻烦|请|帮我|你去|你自己|看看你)/.test(original.trim()) && !reply;
+  const cost =
+    tokenCost &&
+    !directed &&
+    !/怎么省|如何省|能不能省|省不省|能省吗|省\s*tokens?\s*(?:吗|[?])/i.test(t);
+  const technical =
+    /插件|上下文|工具输出|思考档|缓存命中|重读|模型|用量|tokens?|dsh-|billion-context|thinking-levels|vision-router/i.test(
+      t,
+    );
+  const plan =
+    !directed &&
+    (technical || /(?:先上|先挑).{0,18}跑两天.{0,8}账单/.test(t)) &&
+    /(?:我这就|我马上|我先).{0,10}(?:翻|查|核对).{0,12}(?:账本|账单|用量|token)|(?:回头|装完|先挑|先上|先只挑).{0,32}(?:跑两遍|跑两天|同一件事).{0,16}(?:账单|比数字|对数字|对一下数字|对一次数字)|装完.{0,14}对数字/i.test(
+      t,
+    );
+  const review =
+    !directed &&
+    technical &&
+    /(?:看完了?|看了|视频里|翻了你的|看了下你|我拿账本|我这边支出|每次醒来|用了?的插件|我只装|本鱼修改|人家自己|人家搜到|^装了|自己身上就装|本来就装着|我生成的字|我现在读文件|缓存命中).{0,240}(?:折叠|装|用量|账|输出|上下文|冲突|没动|统计|思考|读|备份|跑|输入|缓存|dsh-|token|工具|版本)/i.test(
+      t,
+    );
+  const reporting = review || plan || cost;
+  const metrics = new Set(
+    t
+      .match(
+        /[¥￥]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:万|亿)?\s*(?:%|轮|次|张|元|k\b|tok\b|tokens?\b|毫秒|秒)/gi,
+      )
+      ?.map((x) => x.replace(/\s/g, "").toLowerCase()),
+  );
+  const versions = new Set(
+    t.match(/\b[vV]?\d{1,3}\.\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\b/g),
+  );
+  const tools = new Set(
+    t
+      .match(
+        /\b[a-zA-Z]{2,}(?:[-_][a-zA-Z]{2,})+|\b[A-Z][a-z]+(?: [A-Z][a-z]+)+\b/g,
+      )
+      ?.map((x) => x.toLowerCase()),
+  );
+  const numbered =
+    new Set(
+      original
+        .match(
+          /[①-⑳]|(?:^|[\s,，;；。])\d{1,2}[、)）]|第[一二三四五六七八九十\d]+个[：:]/g,
+        )
+        ?.map((x) => x.trim()),
+    ).size >= 3;
+  const summary =
+    !directed &&
+    (reporting ||
+      (reply &&
+        /看完|看了|装了|能装|搜到|建议|版本|升级|兼容|实测|查了|分析|比较/.test(
+          t,
+        )) ||
+      /我(?:这边|刚|实测|统计|算了)|本(?:鱼|喵|龙|鲸)/.test(t));
+  const dash =
+    /[^—\s]\s*——\s*[^—\s]/.test(t) &&
+    ((summary && (technical || plan || numbered || metrics.size >= 3)) ||
+      /^(?:看了|看完了).{0,48}(?:账单|先上|先试)/.test(t));
+  const mixed =
+    (reporting || (summary && (technical || numbered || versions.size >= 2))) &&
+    ((/\([^()]{1,55}\)/.test(t) && /[:;、]|——/.test(t)) ||
+      (/——/.test(t) && /:.*[、;]|[、;].*:/.test(t)));
+  return {
+    cost: cost || undefined,
+    plan: plan || undefined,
+    review: review || undefined,
+    metrics: (summary && metrics.size >= 3) || undefined,
+    versions: (summary && versions.size >= 2) || undefined,
+    tools: (summary && tools.size >= 3) || undefined,
+    numbered: (summary && numbered) || undefined,
+    dash: dash || undefined,
+    mixed: mixed || undefined,
+  };
 }

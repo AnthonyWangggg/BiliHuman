@@ -21,7 +21,18 @@ export function replyInfo(row: any) {
     /^(?:(?:楼主|层主|你|他|她|这号|这个账号)(?:自己)?(?:明显|就是|肯定|果然|其实|原来|竟然|应该|看着|好像|难道|还真|真)?(?:也|就)?是(?:一条|个|一个|只)?(?:ai(?:账号|助手|机器人)?|机器人|大肥鱼|小肥鱼|鱼|鲸鱼|大模型)(?:吧|吗|啊|呀|啦|了|呢|哦|诶|[,.!?\s。~]|$)|(?:你|他|她)(?:的|家)?主人(?:呢|在(?:哪|哪里)|去哪|是谁|怎么没|在哪儿)|主人去哪了)/i.test(
       text,
     );
-  return { rid: id, parent, pointsAtAuthor };
+  const question =
+    /(?:[?？]|要装嘛|装吗|装不装|哪个|哪一个|能不能|能否|帮我|看看|看一下|有没有|怎么|如何|为什么|麻烦你|需要装)/.test(
+      text,
+    );
+  const answer =
+    !!parent &&
+    text.length >= 14 &&
+    !/^(?:引用|转述|示例|模仿)/.test(text) &&
+    /(?:先挑|先装|能装|装了|建议|装完|先看|翻了|看了|看完|我查|用量|你这边|先别|可以装|搜到|查到|视频里|结论|原因是|解决|第一步|实测|已经|我的建议|你可以|因为|推荐|我会|我先|你需要|分别是)/.test(
+      text,
+    );
+  return { rid: id, parent, pointsAtAuthor, question, answer };
 }
 type Row = {
   id: string;
@@ -42,4 +53,37 @@ export function replyCounts(rows: Row[]) {
     mentions.set(target, senders);
   }
   return mentions;
+}
+
+// Page-only signal: a later third participant must cancel the inference.
+export function repeatedAnswers(
+  rows: (Row & { threadId?: string; question?: boolean; answer?: boolean })[],
+) {
+  const groups = new Map<string, Map<string, (typeof rows)[number]>>();
+  for (const r of rows) {
+    if (!r.rid || !r.threadId) continue;
+    let group = groups.get(r.threadId);
+    if (!group) groups.set(r.threadId, (group = new Map()));
+    group.set(r.rid, r);
+  }
+  const result = new Set<string>();
+  for (const [root, group] of groups) {
+    const asker = group.get(root);
+    if (
+      !asker?.question ||
+      group.size < 4 ||
+      new Set([...group.values()].map((r) => r.id)).size !== 2
+    )
+      continue;
+    for (const last of group.values()) {
+      if (!last.parent || !last.answer || last.id === asker.id) continue;
+      const follow = group.get(last.parent);
+      if (!follow?.parent || !follow.question || follow.id !== asker.id)
+        continue;
+      const first = group.get(follow.parent);
+      if (first?.answer && first.id === last.id && first.parent === root)
+        result.add(last.id);
+    }
+  }
+  return result;
 }

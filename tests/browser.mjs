@@ -755,6 +755,63 @@ try {
       .locator('bili-comments .bilihuman-control[aria-label*="42%"]')
       .first()
       .waitFor({ timeout: 5500 });
+    // A third participant cancels the live two-party inference.
+    await authorNode.evaluate((node) => {
+      node.data = {
+        rpid: 901,
+        member: { mid: "901" },
+        content: { message: "要装嘛？" },
+      };
+      const first = node.shadowRoot.querySelector(
+        "bili-comment-reply-renderer",
+      );
+      first.data = {
+        rpid: 902,
+        parent: 901,
+        member: { mid: "902" },
+        content: { message: "先挑一个低风险的试一试，再做后面的事情" },
+      };
+      for (const [rpid, mid, message] of [
+        [903, "901", "哪个比较适合我的情况"],
+        [904, "902", "看了下你这边，建议使用原来的那个"],
+      ]) {
+        const extra = node.shadowRoot.appendChild(
+          document.createElement("bili-comment-reply-renderer"),
+        );
+        extra.className = "extra";
+        extra.textContent = message;
+        extra.data = {
+          rpid,
+          parent: rpid - 1,
+          member: { mid },
+          content: { message },
+        };
+      }
+    });
+    await p
+      .locator('bili-comments .bilihuman-control[aria-label*="44%"]')
+      .first()
+      .waitFor({ timeout: 6000 });
+    await authorNode.evaluate((node) => {
+      const third = node.shadowRoot.appendChild(
+        document.createElement("bili-comment-reply-renderer"),
+      );
+      third.className = "extra";
+      third.textContent = "我也想知道";
+      third.data = {
+        rpid: 905,
+        parent: 901,
+        member: { mid: "903" },
+        content: { message: third.textContent },
+      };
+    });
+    await p
+      .locator('bili-comments .bilihuman-control[aria-label*="44%"]')
+      .first()
+      .waitFor({ state: "hidden", timeout: 6000 });
+    await authorNode.evaluate((node) =>
+      node.shadowRoot.querySelectorAll(".extra").forEach((x) => x.remove()),
+    );
     // A passive hover must be bound to one UID, never to the last hovered name.
     await authorNode.evaluate((node) => {
       node.data = {
