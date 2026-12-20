@@ -1,4 +1,4 @@
-import { acting, cadence } from "./cadence";
+import { acting, cadence, voiceLabels } from "./cadence";
 import { analyzeBehavior } from "./behavior";
 import {
   fingerprint,
@@ -705,7 +705,9 @@ export function validSample(s: any): s is Sample {
     ) &&
     (s.cadence === undefined ||
       s.cadence === "phrase" ||
-      s.cadence === "cluster") &&
+      s.cadence === "cluster" ||
+      (typeof s.cadence === "string" &&
+        Object.hasOwn(voiceLabels, s.cadence))) &&
     (s.generated === undefined || typeof s.generated === "boolean") &&
     (s.minute === undefined ||
       (Number.isInteger(s.minute) && s.minute >= 0 && s.minute < 166666667)) &&
@@ -910,6 +912,17 @@ export function evaluate(
   );
   const style = new Set([...originalStyle, ...cadenceRows]);
   const clustered = cadenceRows.some((s) => s.cadence === "cluster");
+  const voice = cadenceRows
+    .map((s) => s.cadence)
+    .find(
+      (v): v is keyof typeof voiceLabels =>
+        !!v && Object.hasOwn(voiceLabels, v),
+    );
+  const styleLabel = voice
+    ? "鱼八股 · " + voiceLabels[voice]
+    : clustered
+      ? "多类鱼八股句式组合"
+      : "鱼八股句式";
   if (signed) reasons.push(signed + " 条鱼系角色落款");
   if (fish) reasons.push("评论以鱼自称");
   if (keeper && fish) reasons.push("同时出现角色称呼");
@@ -1052,9 +1065,18 @@ export function evaluate(
       roles >= 3 ? -10 : acted ? -8 : roles ? -4 : 0,
     );
     add("评论 · 结构化排版", structured ? -4 : 0);
+    const singleStyle = !voice
+      ? 3
+      : (voice === "limits" || voice === "formal") &&
+          !roles &&
+          !fish &&
+          nick < 6 &&
+          signal === "none" &&
+          !models
+        ? 2
+        : 5;
     add(
-      (clustered ? "评论 · 多类鱼八股句式组合 × " : "评论 · 鱼八股句式 × ") +
-        style.size,
+      "评论 · " + styleLabel + " × " + style.size,
       clustered
         ? style.size >= 2
           ? -11
@@ -1062,7 +1084,7 @@ export function evaluate(
         : style.size >= 2
           ? -8
           : style.size
-            ? -3
+            ? -singleStyle
             : 0,
     );
     add(

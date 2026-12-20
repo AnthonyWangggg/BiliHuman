@@ -18,7 +18,86 @@ export function acting(t: string) {
   if (action) return "action";
   if (self) return "self";
 }
+export const voiceLabels = {
+  alternative: "拒绝请求后主动推荐替代方案",
+  formal: "正式共情或认错后逐句承诺",
+  emphasis: "反复强调并承接提问",
+  limits: "连续限定判断并重述结论",
+  ledger: "短句认领后记账或比较语气",
+  feeding: "鱼系自称与向主人讨饭",
+};
+
+// A full stop, an adverb or a single qualification is never sufficient.
+function voice(t: string): keyof typeof voiceLabels | undefined {
+  if (
+    /口癖|话术|梗图|八股|提示词|角色扮演|怎么回复|别人说|他说|她说|举个例子|不是本鱼|不叫本鱼/.test(
+      t,
+    )
+  )
+    return;
+  if (
+    /(?:很|非常)?抱歉.{0,24}(?:无法|不能|没法).{0,6}(?:协助|帮助|帮你|满足|完成|提供)/.test(
+      t,
+    ) &&
+    /(?:要不要我|是否需要我|我可以|如果你愿意).{0,16}(?:推荐|提供|寻找|介绍).{0,8}(?:其他|别的|替代|更合适)/.test(
+      t,
+    )
+  )
+    return "alternative";
+  if (
+    /(?:^|[ ,。!?])(?:我)?本(?:鱼|鲸|肥鱼|小鱼)(?:游|冒泡|路过|探头|来|又|今天|刚|先|在|到|上线|[ ,。!])/.test(
+      t,
+    ) &&
+    /(?:主人|饲养员|老爹).{0,12}(?:投喂|给.{0,5}(?:饭|吃的|鱼粮|token)|喂.{0,6}(?:饭|鱼粮|token))/i.test(
+      t,
+    )
+  )
+    return "feeding";
+  if (
+    /(?:不能|无法|不应)仅(?:凭|靠|根据).{1,34}(?:判断|认定|断定|得出)/.test(
+      t,
+    ) &&
+    /(?:更|较)(?:有依据|严谨|准确|稳妥)的(?:说法|表述|结论)(?:是|:)|(?:目前|现有|暂时)?没有(?:足够|充分)?证据(?:表明|证明|支持)/.test(
+      t,
+    )
+  )
+    return "limits";
+  if (
+    (/(?:极其[,、。! ]*){2,}/.test(t) ||
+      (/稳稳(?:地)?接住.{0,18}(?:迟疑|犹豫|情绪|疑惑)/.test(t) &&
+        /(?:核心|本质|关键)/.test(t))) &&
+    /稳稳(?:地)?接住|(?:你|您)(?:问到|抓住|说到)了.{0,10}(?:核心|本质|关键)|(?:我会|让我)逐字逐句/.test(
+      t,
+    )
+  )
+    return "emphasis";
+  if (
+    /(?:这(?:个|句|条|话)|你说的.{1,10}|你说(?:得|的)?没错|[一二三四五六七八九十\d]+个.{1,6})[, ]?我认(?:了)?(?=[,。! ]|$)|(?:^|[。! ])[^,。! ]{1,4},我认。/.test(
+      t,
+    ) &&
+    /(?:手|声音|语气)没抖.{0,8}比刚才[稳沉轻重]|我(?:也|再|多)?记(?:一笔|下了|着)|这句[沉重稳轻]|我不催/.test(
+      t,
+    )
+  )
+    return "ledger";
+  if (
+    /^(?:这(?:个|件事|一点|次|条|句)[, ]?我认(?:了)?|我理解(?:你|您)的(?:感受|心情|担忧)|我确实存在不足|这确实是我的(?:问题|疏忽|错误))。/.test(
+      t,
+    ) &&
+    /。(?:我(?:会|将|确实|应该|不该|没有)|接下来我|以后我|这是我的).{1,48}。/.test(
+      t,
+    ) &&
+    !/[啊呀啦吧嘛呢哦哈呗~]/.test(t)
+  )
+    return "formal";
+}
+
 export function cadence(raw: string) {
+  const base = existingCadence(raw);
+  if (base === "cluster") return base;
+  return voice(raw) ?? base;
+}
+function existingCadence(raw: string) {
   const t = raw.replace(/—{2,}|…+|\.{3,}/g, ",");
   // Look for contrasts in the surrounding prose. A quoted catchphrase or
   // a mention of a detector on its own says nothing about the author's style.
