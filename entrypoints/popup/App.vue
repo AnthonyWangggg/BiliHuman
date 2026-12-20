@@ -17,7 +17,32 @@ import { settings } from "../../lib/config";
 import { previousCopy, discardCopy, type UpgradeCopy } from "../../lib/upgrade";
 import { localBackup, readLocalBackup } from "../../lib/backup";
 import type { Faces } from "../../lib/avatar";
+import { newer, releases } from "../../lib/updates";
 const manualUrl = "https://github.com/AnthonyWangggg/BiliHuman#readme";
+const version = browser.runtime.getManifest().version;
+const availableVersion = ref(""),
+  checking = ref(false),
+  updateStatus = ref("");
+async function checkRelease(force = false) {
+  if (checking.value) return;
+  checking.value = true;
+  try {
+    const result = await browser.runtime.sendMessage({
+      type: "releaseCheck",
+      force,
+    });
+    availableVersion.value = newer(result, version);
+    updateStatus.value = availableVersion.value
+      ? ""
+      : result === ""
+        ? "已是最新版"
+        : "暂时无法检查更新";
+  } catch {
+    updateStatus.value = "暂时无法检查更新";
+  } finally {
+    checking.value = false;
+  }
+}
 const backupNote = ref(""),
   usage = ref("");
 const pending = ref<ReturnType<typeof readLocalBackup>>();
@@ -373,6 +398,7 @@ async function dismissGuide() {
 }
 let timer: number;
 onMounted(() => {
+  void checkRelease();
   void loadUpgrade();
   void browser.storage.local
     .get([
@@ -412,7 +438,7 @@ onUnmounted(() => {
       />
       <div>
         <h1>BiliHuman</h1>
-        <small>含人量检测器 · 0.5.8 β</small>
+        <small>含人量检测器 · {{ version }} β</small>
       </div>
       <button
         class="power"
@@ -422,6 +448,19 @@ onUnmounted(() => {
         {{ cfg.enabled ? "运行中" : "已暂停" }}
       </button>
     </header>
+    <aside v-if="availableVersion" class="welcome" role="status">
+      <div class="flex">
+        <b>发现新版本 v{{ availableVersion }}</b
+        ><a
+          class="manual"
+          :href="releases"
+          target="_blank"
+          rel="noopener noreferrer"
+          >前往更新 ↗</a
+        >
+      </div>
+      <p>覆盖原目录后重新加载扩展，名单和设置会保留。请勿先卸载。</p>
+    </aside>
     <nav>
       <button
         v-for="p in pages"
@@ -716,6 +755,15 @@ onUnmounted(() => {
         </select></label
       >
       <div class="utilities">
+        <div class="flex">
+          <span role="status">{{
+            availableVersion
+              ? "可更新至 v" + availableVersion
+              : updateStatus || "当前 v" + version
+          }}</span><button :disabled="checking" @click="checkRelease(true)">
+            {{ checking ? "检查中…" : "检查更新" }}
+          </button>
+        </div>
         <div class="flex">
           使用说明<a
             class="manual"

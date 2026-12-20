@@ -1,4 +1,4 @@
-import { cadence } from "./cadence";
+import { acting, cadence } from "./cadence";
 import { analyzeBehavior } from "./behavior";
 import {
   fingerprint,
@@ -70,6 +70,7 @@ export type Sample = {
   selfModel?: boolean;
   captions?: boolean;
   role: boolean;
+  acting?: ReturnType<typeof acting>;
   signature?: boolean;
   fish?: boolean;
   keeper?: boolean;
@@ -542,6 +543,7 @@ export function sample(
   const reply = !!uid(data.parent_str) || !!uid(data.parent) || !!parent;
   if (
     clean.length < 4 &&
+    !acting(own) &&
     !/^行[, ]我认[。! ]*$/.test(text) &&
     !/\d{1,2}:[0-5]\d/.test(text)
   )
@@ -573,6 +575,7 @@ export function sample(
       wording,
     );
   const quotedStyle = discussion || attributed;
+  const performanceCue = quotedStyle ? undefined : acting(wording);
   const record: Sample = {
     ...(Number.isSafeInteger(data.ctime) && data.ctime > 0 && data.ctime < 1e10
       ? { minute: Math.floor(data.ctime / 60) }
@@ -683,12 +686,14 @@ export function sample(
       /本来是来.{1,24}结果被.{1,24}治愈|把.{0,22}(?:人|大家|评论区).{0,12}(?:招来|叫过来|叫到了一起)/u.test(
         wording,
       ),
+    acting: performanceCue,
     role:
-      !discussion &&
-      /(?:本喵|本猫|本鲸|本鱼|主人).{0,80}(?:喵|蹭|摇尾巴|歪头)|[(（][^()]{0,10}(?:歪头|摇尾巴|蹭了蹭|眨眼)[^()]{0,10}[)）]/u.test(
-        text,
-      ),
+      !!performanceCue ||
+      (!quotedStyle && /主人.{0,80}(?:喵|蹭|摇尾巴|歪头)/.test(wording)),
   };
+  // A single fish self-reference already has a dedicated score.
+  if (record.acting === "self" && (record.fish || record.style))
+    record.role = false;
   record.habit = habit(own, record);
   return record;
 }
@@ -744,6 +749,7 @@ export function validSample(s: any): s is Sample {
       s.summary,
     ].every((v) => v === undefined || typeof v === "boolean") &&
     typeof s.model === "boolean" &&
+    (s.acting === undefined || ["self", "action", "both"].includes(s.acting)) &&
     typeof s.role === "boolean"
   );
 }
@@ -770,6 +776,7 @@ export function mergeHistory(
         s.performance ||
         s.expansion ||
         s.replyEdit ||
+        s.acting ||
         s.cadence ||
         s.audit
       )
@@ -846,6 +853,8 @@ export function evaluate(
   const captions = unique.some((s) => s.captions);
   const models = unique.filter((s) => s.model || s.selfModel).length;
   const roles = unique.filter((s) => s.role).length;
+  const acted = unique.some((s) => s.acting === "both");
+  const aside = unique.some((s) => s.acting === "action");
   const context = unique.some((s) => s.context);
   const experience = unique.some((s) => s.experience);
   const structured = unique.some((s) => s.structured);
@@ -1034,7 +1043,14 @@ export function evaluate(
       "评论 · 自述为 AI 或模型",
       models >= 2 ? -25 : selfModel ? -22 : models ? -14 : 0,
     );
-    add("评论 · 角色口吻", roles >= 3 ? -10 : roles ? -4 : 0);
+    add(
+      acted
+        ? "评论 · 角色自称与括号动作"
+        : aside
+          ? "评论 · 括号中的角色动作"
+          : "评论 · 角色口吻",
+      roles >= 3 ? -10 : acted ? -8 : roles ? -4 : 0,
+    );
     add("评论 · 结构化排版", structured ? -4 : 0);
     add(
       (clustered ? "评论 · 多类鱼八股句式组合 × " : "评论 · 鱼八股句式 × ") +

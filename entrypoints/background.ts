@@ -1,3 +1,4 @@
+import { installUpdates } from "../lib/updates";
 import { snapshotUpgrade } from "../lib/upgrade";
 import { firstInstall, classify, api, type Signal } from "../lib/rules";
 import { settings } from "../lib/config";
@@ -6,6 +7,7 @@ import { installNames } from "../lib/names";
 import { day, mergeHistory, type History, type Profile } from "../lib/evidence";
 type Cache = Record<string, { at: number; signal: Signal }>;
 export default defineBackground(() => {
+  installUpdates();
   browser.runtime.onInstalled.addListener(async (details) => {
     if (details.reason === "install") {
       await browser.storage.local.set({ ...firstInstall, guideSeen: false });

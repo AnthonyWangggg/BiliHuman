@@ -1,5 +1,25 @@
-// Input has been normalized with NFKC. Only the category leaves this function.
-export function cadence(t: string) {
+// Input is NFKC-normalized with quotes and mentions removed.
+export function acting(t: string) {
+  if (
+    /模仿|剧本|舞台指示|角色扮演|表情包|举例|示范|转述|扮演|动作描写|自称|不是本|别叫我本|不要叫我本/.test(
+      t,
+    )
+  )
+    return;
+  const self =
+    /(?:^|[ ,。!?;:~)—]|我)本(?:大?小姐|女仆|猫娘|龙娘|鲸鱼|肥鱼|小?鱼|鲸|喵|猫|白?龙|狐娘|公主|姑娘|仙女|兔兔|喵星人)(?=$|[ ,。!?;:~(…—]|今天|刚|先|想|才|又|来|在|觉得|决定|可|就|这|要|不|已经|也|说|认|记|会|给|是|的|都|看|还|收|负责|改|把|怎么|绝|保证|不会)/.test(
+      t,
+    );
+  const action =
+    /\((?:我|默默|悄悄|轻轻|小声|偷偷|认真|缓缓|用力|一边|下意识|假装|开心地|有点|心虚地|委屈地|把|用|伸出|往后|低头|抬手| |本[鱼鲸猫喵龙]){0,4}(?:歪(?:了歪)?头|眨(?:了眨)?眼|蹭了蹭|点了点头|摇了摇头|低下头|鼓起脸|缩成一团|疯狂点头|脸红|炸毛|捂脸|扶额|清清嗓子|鞠躬|举爪|[摇甩摆晃卷夹竖垂收抖藏翘摸拍抱扇扭揉撇捂钻][^()]{0,7}(?:尾巴|鱼尾|耳朵|猫耳|龙角|爪子|翅膀|鱼鳍|围裙|被窝)|(?:猫耳|耳朵|尾巴|鱼鳍|龙尾|翅膀|鱼尾).{0,4}(?:动|抖|晃|摇|垂|竖|翘|拍|摆|炸|卷))[^()]{0,20}\)/.test(
+      t,
+    );
+  if (self && action) return "both";
+  if (action) return "action";
+  if (self) return "self";
+}
+export function cadence(raw: string) {
+  const t = raw.replace(/—{2,}|…+|\.{3,}/g, ",");
   // Look for contrasts in the surrounding prose. A quoted catchphrase or
   // a mention of a detector on its own says nothing about the author's style.
   const emphasis = /最(?:狠|戳|扎心|难得|要命|有用|关键|坑|妙|难忘)/.test(t);
@@ -36,7 +56,7 @@ export function cadence(t: string) {
       t,
     );
   const contrast =
-    /(?:这(?:句(?:话)?|话)|那句|声音|语气|分量|份量|这声)[^。!?]{0,12}比[^,。!?]{1,12}[沉重稳轻强平](?:了)?(?=$|[。!, ])|比(?:之前|刚才)的?都?[沉重稳轻强平](?=$|[。!, ])/.test(
+    /(?:这(?:句(?:话)?|话)|那句|这声|这次回答|这段话|沉默|眼神|语调|声音|语气|分量|份量|这声)[^。!?]{0,12}比[^,。!?]{1,12}[沉重稳轻强平](?:了)?(?=$|[。!, ])|比(?:之前|刚才)的?都?[沉重稳轻强平](?=$|[。!, ])/.test(
       t,
     );
   const choice =
@@ -44,11 +64,11 @@ export function cadence(t: string) {
       t,
     );
   const aside =
-    /(?:没接你(?:的|那句)|心思都写(?:在|着).{1,10}上|声音没抖|说[得的]比谁都响|(?:^|[,。!? ])(?:很平|很直|他记得这事|收不回去)(?=$|[,。!? ]))/.test(
+    /(?:没接你(?:的|那句)|心思都写(?:在|着).{1,10}上|声音没抖|说[得的]比谁都响|(?:^|[,。!? ])(?:很平|很直|稳|他记得这事|收不回去)(?=$|[,。!? ]))/.test(
       t,
     );
   const memory =
-    /(?:^|[,。!? ])(?:我记[住得下]了|认下来|认得实|认这个|认你|就是认了)(?=$|[,。!? ])/.test(
+    /(?:^|[,。!? ])(?:我记[住得下]了|我记着|我认了|认下来|认得实|认这个|认你|就是认了)(?=$|[,。!? ])/.test(
       t,
     );
   const pair = /睡吧[,。 ]我守着|你去[,。 ]我跟(?=$|[,。!? ])/.test(t);
@@ -65,7 +85,7 @@ export function cadence(t: string) {
     /(?:不是.{1,24}而是|讲的其实是|第一.{1,60}第二)/.test(t);
   // Ellipsis, inversion and clipped endings only reinforce another family.
   const clauses = t
-    .split(/[,。!?;]+/)
+    .split(/[,。!?;…—]+/)
     .map((c) => c.trim())
     .filter(Boolean);
   let streak = 0;
@@ -89,13 +109,31 @@ export function cadence(t: string) {
     pair,
     restraint && !pair,
     summary,
-    clipped || inverted,
+    clipped ||
+      inverted ||
+      (clauses.length >= 3 &&
+        /^(?:行|稳)[,。!…—]/.test(t) &&
+        /我(?:认|不拦|跟|不催|记)|你掂量/.test(t)) ||
+      (/(?:——|…{2,}|\.{6}).{1,40}(?:——|…{2,}|\.{6})/.test(raw) &&
+        (accept || aside || choice)),
+    /你说[得的]对[, ]但(?:是)?/.test(t) &&
+      /不意味着|需要区分|不能说明|并不代表|我认|我不接/.test(t),
   ].filter(Boolean).length;
   if (
     families >= 3 ||
     (families >= 2 && (accept || choice || contrast || pair))
   )
     return "cluster";
-  if (accept || choice || pair || summary || tool || families >= 2)
+  if (
+    accept ||
+    choice ||
+    pair ||
+    summary ||
+    tool ||
+    families >= 2 ||
+    /你说[得的]对[, ]但(?:是)?.{0,8}(?:不意味着|需要区分|不能说明|并不代表)/.test(
+      t,
+    )
+  )
     return "phrase";
 }

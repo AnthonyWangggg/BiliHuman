@@ -17,6 +17,7 @@ it("permission, mode, throttling, data minimisation and failure fallback", async
     },
     permissions: { contains: async () => permission },
     runtime: {
+      getManifest: () => ({ version: "0.5.9" }),
       onStartup: { addListener: vi.fn() },
       onInstalled: { addListener: vi.fn() },
       onMessage: { addListener: (fn: any) => (listener = fn) },

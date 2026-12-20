@@ -782,6 +782,7 @@ p{margin:0 0 6px;white-space:pre-line}`;
           (sample.corner && !prior.corner) ||
           (sample.performance && !prior.performance) ||
           (sample.cadence && sample.cadence !== prior.cadence) ||
+          (sample.acting && sample.acting !== prior.acting) ||
           (sample.audit && sample.audit !== prior.audit) ||
           (sample.replyEdit && !prior.replyEdit) ||
           (sample.expansion && !prior.expansion)

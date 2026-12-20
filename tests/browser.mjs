@@ -222,7 +222,10 @@ try {
       await popup.emulateMedia({ colorScheme });
       const appearance = await popup.evaluate(() => {
         const html = document.documentElement;
-        const [first, second] = document.querySelectorAll(".utilities > .flex");
+        const first = document.querySelector(
+          ".utilities a.manual",
+        ).parentElement;
+        const second = first.nextElementSibling;
         return {
           gap:
             second.querySelector("button").getBoundingClientRect().top -
