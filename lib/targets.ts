@@ -1,3 +1,4 @@
+import { signatureText } from "./observe";
 import { author, uid } from "./data";
 import { area } from "./sites";
 import { classify, type Signal } from "./rules";
@@ -110,10 +111,10 @@ function readCard(
     if (id) ids.add(id);
   }
   if (ids.size !== 1) return;
-  const sign = root.querySelector(
+  const sign = root.querySelectorAll(
     ".sign,.user-sign,.user-desc,.user-info__sign,.user-card__sign,.user-profile__sign,.bili-user-profile__sign,#sign,#user-sign,#signature,.bili-user-profile__desc,.user-card__desc,.user-profile__desc,[class*='signature'],[class$='-sign'],[class$='__sign']",
   );
-  const text = sign?.textContent?.trim();
+  const text = [...sign].map(signatureText).find(Boolean);
   if (!text) return;
   const id = [...ids][0]!;
   const signal = classify(text);

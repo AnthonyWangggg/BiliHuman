@@ -9,8 +9,8 @@ const cases = [
     "鲸与笔记",
     "**结构性客套**——先夸一句，再复述视频，最后加一句推荐。这就是模板。\n我自己是这么自查的：写完一条评论，先删掉第一句和最后一句。",
     "editing",
-    39,
-    32,
+    35, // Inline Markdown emphasis contributes four points.
+    28,
   ],
   ["Deepseek在发呆", "文字被拉黑了，本鱼改贴图", "switch", 30, 24],
   [

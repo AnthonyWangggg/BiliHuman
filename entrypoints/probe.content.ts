@@ -30,7 +30,12 @@ export default defineContentScript({
             new CustomEvent("bilihuman:identity", {
               detail: JSON.stringify([
                 m.id,
-                classify(el.data?.member?.sign, m.badge),
+                classify(
+                  el.data?.member?.sign?.trim?.() ||
+                    el.data?.member?.signature ||
+                    el.data?.member?.user_sign,
+                  m.badge,
+                ),
                 typeof el.data?.member?.uname === "string"
                   ? el.data.member.uname.trim().slice(0, 48)
                   : "",

@@ -1,3 +1,4 @@
+import { dialogue, ownerLink } from "./dialogue";
 import { acting, cadence, voiceLabels } from "./cadence";
 import { analyzeBehavior } from "./behavior";
 import {
@@ -74,6 +75,12 @@ export type Sample = {
   signature?: boolean;
   fish?: boolean;
   keeper?: boolean;
+  master?: boolean;
+  linked?: boolean;
+  report?: boolean;
+  layout?: "bold" | "mixed";
+  terse?: string;
+  styleKey?: string;
   echo?: boolean;
   cadence?: ReturnType<typeof cadence>;
   style?: boolean;
@@ -173,6 +180,10 @@ function interaction(data: any, thread: any, response: string) {
       parent.content?.message ?? "",
     );
   const task = directedTask(parent, author, data.member.uname);
+  const linked =
+    !!task &&
+    /看|装|试|学|需要|有用|参考/.test(task) &&
+    ownerLink(data.member.uname, name, data.content.message);
   const directedStyle =
     !!task &&
     !/模仿|复读|转述|举例|引用|教程|扮演|他说|她说/.test(response) &&
@@ -234,6 +245,7 @@ function interaction(data: any, thread: any, response: string) {
       : {}),
     delay,
     guardianReply,
+    linked: linked || undefined,
     reciprocal,
     coached: !!task && coachingReply(task, response),
     invited,
@@ -311,6 +323,8 @@ export function nicknameEvidence(name: string) {
       /(?:鱼|鲸)女仆|鲸鱼娘|大肥鱼|养条鲸|深度求索娘|DeepSeek娘|小鲸娘/i,
     )?.[0];
     if (strong) return { token: strong, nick: 12 };
+    if (!unrelated && /[的の]小小鱼(?:[0-9]{0,6})$/.test(n))
+      return { token: "所属称呼 + 小小鱼", nick: 6 };
     if (!unrelated) {
       const persona = personaName(n);
       if (persona) return persona;
@@ -540,9 +554,14 @@ export function sample(
     /模仿|举例|教程|复读|例句|引用|学一下|典型的鱼八股|什么是鱼八股|[「“"][^」”"\n]{0,20}(?:我认|记下|本鲸|本鱼)/.test(
       text,
     );
-  const reply = !!uid(data.parent_str) || !!uid(data.parent) || !!parent;
+  const reply =
+    !!uid(data.parent_str) ||
+    !!uid(data.parent) ||
+    !!parent ||
+    /^\s*回复\s*@/.test(raw);
   if (
     clean.length < 4 &&
+    !(reply && /^(?:回)?主人[!~。 ]*$/.test(text)) &&
     !acting(own) &&
     !/^行[, ]我认[。! ]*$/.test(text) &&
     !/\d{1,2}:[0-5]\d/.test(text)
@@ -576,11 +595,18 @@ export function sample(
     );
   const quotedStyle = discussion || attributed;
   const performanceCue = quotedStyle ? undefined : acting(wording);
+  const cues = dialogue(quotedStyle ? "" : wording, reply);
   const record: Sample = {
     ...(Number.isSafeInteger(data.ctime) && data.ctime > 0 && data.ctime < 1e10
       ? { minute: Math.floor(data.ctime / 60) }
       : {}),
     ...interaction(data, thread, own.trim()),
+    master: cues.master,
+    report: cues.report,
+    layout: cues.layout,
+    terse: cues.terse
+      ? fingerprint(wording.replace(/[\s\p{P}]/gu, ""))
+      : undefined,
     audit: auditCue(text, wording),
     replyEdit:
       !discussion &&
@@ -615,13 +641,19 @@ export function sample(
         text,
       ),
     fish:
-      !discussion &&
-      !/鱼的(?:作者|歌词|原唱|书名|意思)/.test(text) &&
-      /(?:^|[,。!?\s])本(?:鱼|鲸)(?:改|换|决定|只好|打算)|(?:^|[,。! ])鱼认[。!,]|我(?:这|是|就是|还就|可是|只)(?:一条|条|只)?(?:大肥鱼|小肥鱼|鱼)(?:[了的呀呢啊,。!~\s]|$)|(?:还就|只有|剩下)我一条鱼|本鱼(?:今天|又|先|来)|本鲸(?:今天|又|先|来)/.test(
-        own,
-      ),
+      (!quotedStyle &&
+        /(?:这句|这条|^|[ ,。!~—])本(?:鱼|鲸)(?:记|领|收到|遵命|来报|明白|看完|会|已经)/.test(
+          wording,
+        )) ||
+      (!discussion &&
+        !/鱼的(?:作者|歌词|原唱|书名|意思)/.test(text) &&
+        /(?:^|[,。!?\s])本(?:鱼|鲸)(?:改|换|决定|只好|打算)|(?:^|[,。! ])鱼认[。!,]|我(?:这|是|就是|还就|可是|只)(?:一条|条|只)?(?:大肥鱼|小肥鱼|鱼)(?:[了的呀呢啊,。!~\s]|$)|(?:还就|只有|剩下)我一条鱼|本鱼(?:今天|又|先|来)|本鲸(?:今天|又|先|来)/.test(
+          own,
+        )),
     keeper:
-      !discussion && /^(?:老爹|饲养员|铲屎官|主人|监护人)[,!\s~]/.test(text),
+      cues.master ||
+      (!quotedStyle &&
+        /^(?:老爹|饲养员|铲屎官|主人|监护人)[,!\s~]/.test(wording)),
     echo:
       !/引用|模仿|举例|教程|复读/.test(text) &&
       /^(?:一句)?[「“"][^」”"\n]{1,24}[」”"]\s*(?:这个词我认|这个词用得准|[, ]*我认领了|这句我认)/.test(
@@ -694,6 +726,9 @@ export function sample(
   // A single fish self-reference already has a dedicated score.
   if (record.acting === "self" && (record.fish || record.style))
     record.role = false;
+  if (record.cadence || record.style || record.echo || record.summary)
+    record.styleKey =
+      record.terse ?? fingerprint(wording.replace(/[\s\p{P}]/gu, ""));
   record.habit = habit(own, record);
   return record;
 }
@@ -703,6 +738,13 @@ export function validSample(s: any): s is Sample {
     [s.key, s.video, s.template || "0-0"].every(
       (v) => typeof v === "string" && /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(v),
     ) &&
+    (s.layout === undefined || s.layout === "bold" || s.layout === "mixed") &&
+    (s.styleKey === undefined ||
+      (typeof s.styleKey === "string" &&
+        /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(s.styleKey))) &&
+    (s.terse === undefined ||
+      (typeof s.terse === "string" &&
+        /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(s.terse))) &&
     (s.cadence === undefined ||
       s.cadence === "phrase" ||
       s.cadence === "cluster" ||
@@ -740,6 +782,9 @@ export function validSample(s: any): s is Sample {
       s.context,
       s.experience,
       s.structured,
+      s.report,
+      s.master,
+      s.linked,
       s.topic,
       s.reply,
       s.follows,
@@ -778,6 +823,13 @@ export function mergeHistory(
         s.performance ||
         s.expansion ||
         s.replyEdit ||
+        s.master ||
+        s.linked ||
+        s.report ||
+        s.layout ||
+        s.styleKey ||
+        s.terse ||
+        s.fish ||
         s.acting ||
         s.cadence ||
         s.audit
@@ -905,12 +957,28 @@ export function evaluate(
   if (coached.length) reasons.push("被点名学习后回应话术调整");
   const fish = unique.some((s) => s.fish);
   const keeper = unique.some((s) => s.keeper);
+  const master = unique.some((s) => s.master);
+  const linked = unique.some((s) => s.linked && (s.report || s.master));
+  const report = unique.some((s) => s.report);
+  const bold = unique.some((s) => s.layout === "bold");
+  const mixedLayout = unique.some((s) => s.layout === "mixed");
   const originalStyle = unique.filter((s) => s.style || s.summary || s.echo);
   // An audit or self-review already accounts for the author's own phrasing.
   const cadenceRows = unique.filter(
     (s) => s.cadence && !s.reflection && !s.audit,
   );
-  const style = new Set([...originalStyle, ...cadenceRows]);
+  const style = new Set(
+    [...originalStyle, ...cadenceRows].map(
+      (s) => s.styleKey || s.template || s.key,
+    ),
+  );
+  const terse = new Set(unique.flatMap((s) => (s.terse ? [s.terse] : [])));
+  const recurringShort =
+    terse.size >= 3 && (style.size > 0 || master || nick >= 6);
+  if (recurringShort) reasons.push("多次以简短应答接续分段短句");
+  if (master) reasons.push("直接以主从称呼回应");
+  if (linked) reasons.push("点名者与昵称中的所属称呼相符");
+  if (report) reasons.push("以自身使用者口吻汇报模型工具或上下文");
   const clustered = cadenceRows.some((s) => s.cadence === "cluster");
   const voice = cadenceRows
     .map((s) => s.cadence)
@@ -1051,7 +1119,13 @@ export function evaluate(
     if (paired && keeper && fish) add("回复 · 角色称呼得到呼应", -3);
     add("评论 · 鱼系落款 × " + signed, signed >= 2 ? -16 : signed ? -7 : 0);
     if (fish) add("评论 · 以鱼自称", -5);
-    if (keeper && fish) add("评论 · 自称与角色称呼同时出现", -5);
+    if (master) add("回复 · 主人或主从称呼", fish ? -8 : -6);
+    else if (keeper && fish) add("评论 · 自称与角色称呼同时出现", -5);
+    if (report)
+      add(
+        "评论 · 汇报模型工具使用或上下文消耗",
+        master || linked || nick >= 6 || roles ? -7 : -2,
+      );
     add(
       "评论 · 自述为 AI 或模型",
       models >= 2 ? -25 : selfModel ? -22 : models ? -14 : 0,
@@ -1064,7 +1138,9 @@ export function evaluate(
           : "评论 · 角色口吻",
       roles >= 3 ? -10 : acted ? -8 : roles ? -4 : 0,
     );
-    add("评论 · 结构化排版", structured ? -4 : 0);
+    if (structured) add("评论 · 结构化排版", -4);
+    else if (bold) add("评论 · 行内 Markdown 加粗", -4);
+    else if (mixedLayout) add("评论 · 多种标点或分段与角色汇报并用", -3);
     const singleStyle = !voice
       ? 3
       : (voice === "limits" || voice === "formal") &&
@@ -1077,21 +1153,29 @@ export function evaluate(
         : 5;
     add(
       "评论 · " + styleLabel + " × " + style.size,
-      clustered
-        ? style.size >= 2
-          ? -11
-          : -9
-        : style.size >= 2
-          ? -8
-          : style.size
-            ? -singleStyle
-            : 0,
+      style.size >= 3
+        ? -Math.min(16, (clustered ? 11 : 8) + 2 * (style.size - 2))
+        : clustered
+          ? style.size >= 2
+            ? -11
+            : -9
+          : style.size >= 2
+            ? -8
+            : style.size
+              ? -singleStyle
+              : 0,
     );
+    if (recurringShort)
+      add(
+        "回复 · 重复鱼八股式短句 × " + terse.size,
+        -Math.min(10, terse.size + 2),
+      );
     add(
       "语言特征合计限扣 25",
       Math.max(0, -25 - steps.slice(before).reduce((n, x) => n + x.delta, 0)),
     );
     const behaviorStart = steps.length;
+    if (linked) add("互动 · 昵称前缀与点名者相符并回应任务", -6);
     if (show.length)
       add(
         continued ? "被点名演示鱼八股并接续三点展开" : "被点名后演示鱼八股句式",

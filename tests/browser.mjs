@@ -752,7 +752,7 @@ try {
     assert.ok(await root.isVisible());
     await p.locator("bili-user-profile").evaluate((card) => {
       card.shadowRoot.innerHTML =
-        '<a href="//space.bilibili.com/81001">新用户</a><div id="sign">不懂会问。AI角色账号丨非官方。</div>';
+        '<a href="//space.bilibili.com/81001">新用户</a><div id="sign" title="不懂会问。我是一个AI，非官方。">不懂会问…</div>';
     });
     await root.waitFor({ state: "hidden", timeout: 5000 });
     await p

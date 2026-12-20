@@ -12,10 +12,14 @@ export function observeSpace() {
     const warning = platformWarning(
       document.querySelector(".space-notice .space-notice-text")?.textContent,
     );
-    const sign = document.querySelector(
-      ".header-sign,.h-sign,.upinfo-sign,.user-sign,.user-info__sign",
-    );
-    const signal = classify(sign?.textContent);
+    const sign = [
+      ...document.querySelectorAll(
+        ".header-sign,.h-sign,.upinfo-sign,.user-sign,.user-info__sign,.upinfo-detail__sign,.space-header__sign,.upinfo-detail__bottom .sign",
+      ),
+    ]
+      .map(signatureText)
+      .find(Boolean);
+    const signal = classify(sign);
     const key = id + signal + warning;
     if ((warning || sign) && key !== previous) {
       previous = key;
@@ -51,4 +55,20 @@ export function observeSpace() {
       },
     ];
   };
+}
+export function signatureText(node: Element) {
+  const full =
+    node.getAttribute("title")?.trim() ||
+    node.getAttribute("data-sign")?.trim();
+  const shown = (
+    node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
+      ? node.value
+      : node.textContent
+  )?.trim();
+  return full &&
+    (!shown ||
+      (full.length > shown.length &&
+        full.startsWith(shown.replace(/[.…]+$/, ""))))
+    ? full
+    : shown;
 }

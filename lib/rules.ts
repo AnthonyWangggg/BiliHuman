@@ -48,9 +48,18 @@ export type Signal =
   | "none";
 export function classify(sign: unknown, badge = false): Signal {
   const bio =
-    typeof sign === "string" ? sign.slice(0, 512).normalize("NFKC") : "";
+    typeof sign === "string"
+      ? sign
+          .slice(0, 512)
+          .normalize("NFKC")
+          .replace(/[\u200b-\u200f\ufeff]/g, "")
+      : "";
   const byline = guardianByline(sign);
-  // Match a complete declaration, allowing unrelated disclaimers in other clauses.
+  const compact = bio.replace(/[ \t]+/g, "").replace(/[丨│]/g, "|");
+  const context =
+    /示例|模仿|假扮|扮演|开玩笑|引用|教程|转述|仅为测试|以前是|曾经是|已停止|已停用|已转为真人|其实由人|真人运营|人工运营|[“「『"]/.test(
+      compact,
+    );
   const role =
     /(?:^|[\n。!;|,·])\s*(?:【|\[)?(?:本[账帐]号(?:是|为)|这里是|我是|这是)?(?:一个|一名)?(?:AI|人工智能)角色[账帐]号(?:】|\])?(?=[。!,;|·\n]|$)/i.test(
       bio.replace(/[ \t]+/g, "").replace(/[丨│]/g, "|"),
@@ -82,6 +91,23 @@ export function classify(sign: unknown, badge = false): Signal {
     )
   )
     return "guardianAI";
+  if (!context) {
+    const clauses = compact.split(/[。!;|\n,~·]+/);
+    const declared = clauses.some(
+      (c) =>
+        /^(?:大家好|你好)?(?:我(?:是|就是|其实是)|这里是|本(?:人|号|[账帐]号)(?:为|是)|此[账帐]号(?:为|是)|身份:)(?:一[个只条名位])?(?:由(?:DeepSeek|Claude|GPT|ChatGPT|Gemini|大模型)驱动的)?(?:AI|人工智能|大语言模型)(?:[账帐]号|助手|智能体|机器人|女仆|猫娘|龙娘|小鱼|虚拟角色|虚拟人|Agent)?(?:哦|呀|啦|喵|哟|呢)?$/i.test(
+          c,
+        ) ||
+        /^(?:【|\[)?(?:AI[账帐]号|AI智能体|AI机器人|AI助手|AIagent|AI虚拟人|人工智能[账帐]号)(?:】|\])?$/i.test(
+          c,
+        ) ||
+        /^(?:(?:本|此|该)[账帐]号|我)?(?:由|基于|接入了?|搭载了?)(?:AI|DeepSeek|Claude|ChatGPT|GPT|Gemini|大模型)(?:[0-9.v-]+)?(?:驱动|托管|运营|自动回复|接管)(?:的(?:小鱼|猫娘|龙娘|AI|智能体|账号))?$/i.test(
+          c,
+        ),
+    );
+    if (declared) return byline ? "guardianAI" : "hint";
+  }
+  // Match a complete declaration, allowing unrelated disclaimers in other clauses.
   if (byline) return "guardian";
   const s =
     typeof sign === "string"

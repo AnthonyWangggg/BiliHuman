@@ -783,6 +783,13 @@ p{margin:0 0 6px;white-space:pre-line}`;
           (sample.performance && !prior.performance) ||
           (sample.cadence && sample.cadence !== prior.cadence) ||
           (sample.acting && sample.acting !== prior.acting) ||
+          (sample.master && !prior.master) ||
+          (sample.fish && !prior.fish) ||
+          (sample.linked && !prior.linked) ||
+          (sample.report && !prior.report) ||
+          (sample.layout && !prior.layout) ||
+          (sample.styleKey && !prior.styleKey) ||
+          (sample.terse && !prior.terse) ||
           (sample.audit && sample.audit !== prior.audit) ||
           (sample.replyEdit && !prior.replyEdit) ||
           (sample.expansion && !prior.expansion)
