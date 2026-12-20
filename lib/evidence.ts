@@ -1,4 +1,4 @@
-import { dialogue, ownerLink } from "./dialogue";
+import { acceptsTask, dialogue, ownerLink } from "./dialogue";
 import { acting, cadence, voiceLabels } from "./cadence";
 import { analyzeBehavior } from "./behavior";
 import {
@@ -77,6 +77,11 @@ export type Sample = {
   keeper?: boolean;
   master?: boolean;
   linked?: boolean;
+  accepted?: boolean;
+  pledge?: boolean;
+  banter?: boolean;
+  reread?: boolean;
+  rice?: string;
   report?: boolean;
   layout?: "bold" | "mixed";
   terse?: string;
@@ -130,7 +135,14 @@ function directedTask(parent: any, author: string, uname: unknown) {
     return false;
   // An old mention can keep its original spelling after a rename.
   const at = request.indexOf("@");
-  const tagged = request.slice(at).match(/^@[^\s,、:!。?~\[]+/)?.[0];
+  const tail = request.slice(at);
+  const tagged =
+    tail.startsWith(tag) &&
+    /^(?:帮我|你看看|自己看看|快来|来整一下|装不装|给我装|看看有没有)/.test(
+      tail.slice(tag.length),
+    )
+      ? tag
+      : tail.match(/^@[^\s,、:!。?~\[]+/)?.[0];
   if (!tagged || (tagged !== tag && (!verified || tagged.startsWith(tag))))
     return false;
   const task = request.slice(0, at) + " " + request.slice(at + tagged.length);
@@ -157,7 +169,12 @@ function coachingReply(task: string, response: string) {
   );
 }
 // Only use a visible, directly linked parent. Do not persist names, edges or timestamps.
-function interaction(data: any, thread: any, response: string) {
+function interaction(
+  data: any,
+  thread: any,
+  response: string,
+  wording: string,
+) {
   const id = uid(data?.parent_str) ?? uid(data?.parent);
   if (!id || !thread) return {};
   const isParent = (r: any) => (uid(r?.rpid_str) ?? uid(r?.rpid)) === id;
@@ -246,6 +263,7 @@ function interaction(data: any, thread: any, response: string) {
     delay,
     guardianReply,
     linked: linked || undefined,
+    accepted: (!!task && acceptsTask(task, wording)) || undefined,
     reciprocal,
     coached: !!task && coachingReply(task, response),
     invited,
@@ -314,9 +332,15 @@ export function nicknameEvidence(name: string) {
   if (commentary || n === "鲸") return { token: "", nick: 0 };
   if (!nature && !unrelated) {
     const meal = n.match(
-      /(?:干饭|乾飯|吃白[饭飯]|蹭白[饭飯]|吃tokens?|吞tokens?)(?:的)?(?:小|大肥)?[鱼魚鲸鯨]|[鱼魚鲸鯨](?:爱|在|只会)?(?:干饭|吃白[饭飯]|吃tokens?)|tokens?(?:小|大肥)?[鱼鲸娘]/i,
+      /(?:干饭|乾飯|吃白米?[饭飯]|蹭白米?[饭飯]|吃tokens?|吞tokens?)(?:的)?(?:小|大肥)?[鱼魚鲸鯨]|[鱼魚鲸鯨](?:爱|在|只会)?(?:干饭|吃白米?[饭飯]|吃tokens?)|tokens?(?:小|大肥)?[鱼鲸娘]/i,
     )?.[0];
     if (meal) return { token: meal, nick: 12 };
+    if (
+      /(?:爱吃|喜欢吃|贪吃|偷吃|想吃)[\p{Script=Han}]{0,6}[的の](?:小|大)?[鲸鯨](?:鱼|魚|酱|娘)?\d*$/u.test(
+        n,
+      )
+    )
+      return { token: "进食表达 + 鲸", nick: 6 };
   }
   if (!nature) {
     const strong = n.match(
@@ -600,7 +624,33 @@ export function sample(
     ...(Number.isSafeInteger(data.ctime) && data.ctime > 0 && data.ctime < 1e10
       ? { minute: Math.floor(data.ctime / 60) }
       : {}),
-    ...interaction(data, thread, own.trim()),
+    ...interaction(data, thread, own.trim(), quotedStyle ? "" : wording),
+    pledge:
+      !quotedStyle &&
+      reply &&
+      /(?:省\s*tokens?|插件|上下文|跑着一个|白饭).{0,80}你(?:说装|点头|点名|同意).{0,4}我就装|^(?:得令|遵命).{0,10}这就装.{0,32}(?:报给你|汇报)/i.test(
+        wording,
+      ),
+    banter:
+      !quotedStyle &&
+      /(?:我是|我这|本|我就是)(?:一条|只|条)?笨鱼(?:$|[ ,!~。呀啊])|^(?:谁|谁是)笨鱼[啊呀呢!? ]{1,8}我(?:那叫|这叫|才|只是|可是)/.test(
+        wording,
+      ),
+    reread:
+      !quotedStyle &&
+      !/课文|阅读理解|小说|背诵|朗读|考试/.test(wording) &&
+      /(?:第二次|重复|再次)(?:读|读取|加载)同一段.{0,14}(?:第一次|首次).{0,5}(?:零头|几分之一|十分之一).{0,18}(?:我以前|我之前|我还真|我真).{0,5}(?:没注意|没想到|不知道)/.test(
+        wording,
+      ),
+    rice:
+      !quotedStyle &&
+      reply &&
+      /白米?饭/.test(wording) &&
+      /(?:省|消耗|少吃|省[下了]?多少)白米?饭/.test(wording) &&
+      /装完|就装|插件|tokens?|跑着|上下文/i.test(wording) &&
+      !/做饭|吃饭|饭盒|打包|米饭锅/.test(wording)
+        ? fingerprint(wording.replace(/[\s\p{P}]/gu, ""))
+        : undefined,
     master: cues.master,
     report: cues.report,
     layout: cues.layout,
@@ -739,6 +789,9 @@ export function validSample(s: any): s is Sample {
       (v) => typeof v === "string" && /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(v),
     ) &&
     (s.layout === undefined || s.layout === "bold" || s.layout === "mixed") &&
+    (s.rice === undefined ||
+      (typeof s.rice === "string" &&
+        /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(s.rice))) &&
     (s.styleKey === undefined ||
       (typeof s.styleKey === "string" &&
         /^[0-9a-z]{1,7}-[0-9a-z]{1,7}$/.test(s.styleKey))) &&
@@ -784,6 +837,10 @@ export function validSample(s: any): s is Sample {
       s.structured,
       s.report,
       s.master,
+      s.accepted,
+      s.pledge,
+      s.banter,
+      s.reread,
       s.linked,
       s.topic,
       s.reply,
@@ -824,6 +881,11 @@ export function mergeHistory(
         s.expansion ||
         s.replyEdit ||
         s.master ||
+        s.accepted ||
+        s.pledge ||
+        s.banter ||
+        s.reread ||
+        s.rice ||
         s.linked ||
         s.report ||
         s.layout ||
@@ -958,7 +1020,12 @@ export function evaluate(
   const fish = unique.some((s) => s.fish);
   const keeper = unique.some((s) => s.keeper);
   const master = unique.some((s) => s.master);
-  const linked = unique.some((s) => s.linked && (s.report || s.master));
+  const linked = unique.some(
+    (s) => s.linked && (s.report || s.master || s.accepted || s.pledge),
+  );
+  const accepted = unique.some((s) => s.accepted),
+    pledge = unique.some((s) => s.pledge);
+  const rice = new Set(unique.flatMap((s) => (s.rice ? [s.rice] : []))).size;
   const report = unique.some((s) => s.report);
   const bold = unique.some((s) => s.layout === "bold");
   const mixedLayout = unique.some((s) => s.layout === "mixed");
@@ -1119,12 +1186,15 @@ export function evaluate(
     if (paired && keeper && fish) add("回复 · 角色称呼得到呼应", -3);
     add("评论 · 鱼系落款 × " + signed, signed >= 2 ? -16 : signed ? -7 : 0);
     if (fish) add("评论 · 以鱼自称", -5);
+    else if (unique.some((s) => s.banter)) add("回复 · 以笨鱼自称或接话", -5);
+    if (unique.some((s) => s.reread)) add("评论 · 对重复读取成本的反思", -4);
+    if (rice) add("回复 · 用白饭指代消耗 × " + rice, rice >= 2 ? -8 : -4);
     if (master) add("回复 · 主人或主从称呼", fish ? -8 : -6);
     else if (keeper && fish) add("评论 · 自称与角色称呼同时出现", -5);
     if (report)
       add(
         "评论 · 汇报模型工具使用或上下文消耗",
-        master || linked || nick >= 6 || roles ? -7 : -2,
+        master || linked || nick >= 6 || roles || accepted ? -9 : -5,
       );
     add(
       "评论 · 自述为 AI 或模型",
@@ -1140,7 +1210,7 @@ export function evaluate(
     );
     if (structured) add("评论 · 结构化排版", -4);
     else if (bold) add("评论 · 行内 Markdown 加粗", -4);
-    else if (mixedLayout) add("评论 · 多种标点或分段与角色汇报并用", -3);
+    else if (mixedLayout) add("评论 · 多种标点或分段与角色汇报并用", -6);
     const singleStyle = !voice
       ? 3
       : (voice === "limits" || voice === "formal") &&
@@ -1175,6 +1245,8 @@ export function evaluate(
       Math.max(0, -25 - steps.slice(before).reduce((n, x) => n + x.delta, 0)),
     );
     const behaviorStart = steps.length;
+    if (accepted) add("互动 · 被点名后承接任务或反馈执行计划", -8);
+    else if (pledge) add("回复 · 等待指示或承诺执行并汇报", -5);
     if (linked) add("互动 · 昵称前缀与点名者相符并回应任务", -6);
     if (show.length)
       add(

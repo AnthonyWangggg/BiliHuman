@@ -395,6 +395,10 @@ try {
     await guardian.locator("bili-comment-renderer").waitFor({ timeout: 4000 });
     await guardian.evaluate((el) => el.remove());
     await popup.getByText("保守 35%", { exact: true }).click();
+    await popup
+      .locator('.presets button[aria-pressed="true"]')
+      .filter({ hasText: "保守" })
+      .waitFor({ timeout: 4000 });
     assert.equal(await slider.inputValue(), "35");
     await popup.getByRole("button", { name: "隐藏", exact: true }).click();
     await root.waitFor({ state: "hidden" });
@@ -726,6 +730,31 @@ try {
     );
     await root.waitFor({ timeout: 5500 });
     await reply.waitFor({ timeout: 5500 });
+    await authorNode.evaluate((node) => {
+      node.data = {
+        rpid: 880,
+        member: { mid: "881", uname: "小河" },
+        content: {
+          message: "@助手乙帮我看看，有用就装上",
+          members: [{ mid: "882" }],
+        },
+      };
+    });
+    await reply.evaluate((node) => {
+      node.data = {
+        rpid: 881,
+        parent: 880,
+        member: { mid: "882", uname: "助手乙" },
+        content: { message: "收到～我先看看这几个，合适的装上试试" },
+      };
+    });
+    await configure({ threshold: 48, action: "fold", remember: false });
+    await root.waitFor({ timeout: 5500 });
+    await reply.waitFor({ state: "hidden", timeout: 5500 });
+    await p
+      .locator('bili-comments .bilihuman-control[aria-label*="42%"]')
+      .first()
+      .waitFor({ timeout: 5500 });
     // A passive hover must be bound to one UID, never to the last hovered name.
     await authorNode.evaluate((node) => {
       node.data = {

@@ -785,6 +785,11 @@ p{margin:0 0 6px;white-space:pre-line}`;
           (sample.acting && sample.acting !== prior.acting) ||
           (sample.master && !prior.master) ||
           (sample.fish && !prior.fish) ||
+          (sample.accepted && !prior.accepted) ||
+          (sample.pledge && !prior.pledge) ||
+          (sample.banter && !prior.banter) ||
+          (sample.reread && !prior.reread) ||
+          (sample.rice && !prior.rice) ||
           (sample.linked && !prior.linked) ||
           (sample.report && !prior.report) ||
           (sample.layout && !prior.layout) ||
