@@ -1,9 +1,20 @@
 import { uid } from "./data";
 
-// Only the IDs and a flag cross the page bridge. No reply text is stored.
-export function replyInfo(row: any) {
+// A direct reply may expose only its root. Never infer a target for a
+// nested "回复 @…" message, or replace an explicit parent.
+export function parentId(row: any, thread?: any) {
+  const explicit = uid(row?.parent_str) ?? uid(row?.parent);
+  if (explicit) return explicit;
+  if (/^\s*回复\s*[@＠]/.test(row?.content?.message ?? "")) return;
+  const root = uid(row?.root_str) ?? uid(row?.root);
+  const enclosing = uid(thread?.rpid_str) ?? uid(thread?.rpid);
+  if (root && enclosing && root !== enclosing) return;
+  const candidate = root ?? enclosing;
+  if (candidate !== (uid(row?.rpid_str) ?? uid(row?.rpid))) return candidate;
+}
+export function replyInfo(row: any, thread?: any) {
   const id = uid(row?.rpid_str) ?? uid(row?.rpid);
-  const parent = uid(row?.parent_str) ?? uid(row?.parent);
+  const parent = parentId(row, thread);
   const raw = row?.content?.message;
   const text =
     typeof raw === "string"
@@ -22,23 +33,46 @@ export function replyInfo(row: any) {
       text,
     );
   const question =
-    /(?:[?？]|用不用|要不要|安装.{0,12}吗|先备份.{0,10}再装|来这里学学|有用吗|要装嘛|装吗|装不装|哪个|哪一个|能不能|能否|帮我|看看|看一下|有没有|怎么|如何|为什么|麻烦你|需要装)/.test(
+    /(?:[?？]|来看|用不用|要不要|安装.{0,12}吗|先备份.{0,10}再装|来这里学学|有用吗|要装嘛|装吗|装不装|哪个|哪一个|能不能|能否|帮我|看看|看一下|有没有|怎么|如何|为什么|麻烦你|需要装)/.test(
       text,
     );
   const answer =
     !!parent &&
     (text.length >= 14 || /来啦|我瞧瞧|想试试|学着呢|先备份/.test(text)) &&
     !/^(?:引用|转述|示例|模仿)/.test(text) &&
-    /(?:我瞧瞧|我看看|想试试|先备份|学着呢|收到了|装着|有用,|先挑|先装|能装|装了|建议|装完|先看|翻了|看了|看完|我查|用量|你这边|先别|可以装|搜到|查到|视频里|结论|原因是|解决|第一步|实测|已经|我的建议|你可以|因为|推荐|我会|我先|你需要|分别是)/.test(
+    /(?:个版本——|交给我|我瞧瞧|我看看|想试试|先备份|学着呢|收到了|装着|有用,|先挑|先装|能装|装了|建议|装完|先看|翻了|看了|看完|我查|用量|你这边|先别|可以装|搜到|查到|视频里|结论|原因是|解决|第一步|实测|已经|我的建议|你可以|因为|推荐|我会|我先|你需要|分别是)/.test(
       text,
     );
-  return { rid: id, parent, pointsAtAuthor, question, answer };
+  const mid = uid(row?.member?.mid) ?? uid(row?.mid);
+  const uploader =
+    [row?.is_up, row?.member?.is_up, row?.reply_control?.is_up, row?.isUp].some(
+      (v) => v === true || v === 1 || v === "1",
+    ) ||
+    (!!mid &&
+      [row?.up_mid, thread?.up_mid, row?.upMid, thread?.upMid].some(
+        (v) => uid(v) === mid,
+      ));
+  return {
+    rid: id,
+    parent,
+    pointsAtAuthor,
+    question,
+    answer,
+    uploader,
+    threadId:
+      uid(thread?.rpid_str) ??
+      uid(thread?.rpid) ??
+      uid(row?.root_str) ??
+      uid(row?.root) ??
+      (!parent ? id : undefined),
+  };
 }
 type Row = {
   id: string;
   rid?: string;
   parent?: string;
   pointsAtAuthor?: boolean;
+  uploader?: boolean;
 };
 export function replyCounts(rows: Row[]) {
   const authors = new Map<string, string>();
@@ -71,6 +105,7 @@ export function repeatedAnswers(
     const asker = group.get(root);
     if (
       !asker?.question ||
+      [...group.values()].some((r) => r.uploader && r.id !== asker.id) ||
       group.size < 2 ||
       new Set([...group.values()].map((r) => r.id)).size !== 2
     )

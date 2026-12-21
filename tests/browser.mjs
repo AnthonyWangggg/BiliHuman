@@ -769,6 +769,45 @@ try {
     await p.screenshot({ path: ".output/compact-breakdown.png" });
     await p.keyboard.press("Escape");
     if (view) await p.setViewportSize(view);
+    // A direct answer with only a root id still belongs to the thread.
+    await authorNode.evaluate((node) => {
+      node.data = {
+        rpid: 884,
+        member: { mid: "884" },
+        content: { message: "@小乙 来看看你用不用的上" },
+      };
+    });
+    await reply.evaluate((node) => {
+      node.data = {
+        rpid: 885,
+        root_str: "884",
+        parent: 0,
+        member: { mid: "885", uname: "小乙" },
+        content: { message: "来啦，我瞧瞧这东西合不合我口味。" },
+      };
+    });
+    const scoreShown = (pct) =>
+      p
+        .locator('bili-comments .bilihuman-control[aria-label*="' + pct + '%"]')
+        .first()
+        .waitFor({ timeout: 5500 });
+    await scoreShown(38);
+    await reply.evaluate((node) => {
+      node.data.is_up = true;
+    });
+    await scoreShown(41);
+    await reply.evaluate((node) => {
+      node.data.is_up = false;
+    });
+    await scoreShown(38);
+    await p.evaluate(() => {
+      const box = document.body.appendChild(document.createElement("div"));
+      box.id = "v_upinfo";
+      box.innerHTML = '<a href="//space.bilibili.com/885">UP</a>';
+    });
+    await scoreShown(41);
+    await p.locator("#v_upinfo").evaluate((node) => node.remove());
+    await scoreShown(38);
     // A third participant cancels the live two-party inference.
     await authorNode.evaluate((node) => {
       node.data = {

@@ -4,6 +4,7 @@ import { area } from "./sites";
 import { classify, type Signal } from "./rules";
 import { accountLevel, validSample, type Sample } from "./evidence";
 export interface Target {
+  uploader?: boolean;
   el: HTMLElement;
   rid?: string;
   parent?: string;
@@ -32,6 +33,7 @@ function identity(el: Element) {
         rid?: string;
         parent?: string;
         pointsAtAuthor?: boolean;
+        uploader?: boolean;
         threadId?: string;
         question?: boolean;
         answer?: boolean;
@@ -74,6 +76,7 @@ function identity(el: Element) {
             (!uid(link?.parent) ? uid(link?.rid) : undefined),
           question: link?.question === true,
           answer: link?.answer === true,
+          uploader: link?.uploader === true,
           pointsAtAuthor: link?.pointsAtAuthor === true,
           vip: vip === true,
           verified: verified === true,
@@ -184,6 +187,11 @@ export function targets(
     if (cards)
       for (const card of document.querySelectorAll(cardSelector))
         readCard(card, cards, observer);
+    const videoOwner = author(
+      document.querySelector<HTMLAnchorElement>(
+        "#v_upinfo a[href*='space.bilibili.com/'],.up-info-container .up-name[href],.up-panel-container a.up-name[href]",
+      )?.href ?? "",
+    );
     function visit(root: ShadowRoot) {
       observer?.observe(root, { childList: true, subtree: true });
       for (const node of root.querySelectorAll<HTMLElement>("*")) {
@@ -213,6 +221,12 @@ export function targets(
             rows.push({
               el,
               ...info,
+              uploader:
+                info.uploader ||
+                info.id === videoOwner ||
+                !!user?.shadowRoot?.querySelector(
+                  '#up-icon:not([hidden]),.up-icon:not([hidden]),[title="UP主"],[aria-label="UP主"]',
+                ),
               anchor,
               thread: reply ? undefined : node,
               name: info.name || anchor?.textContent?.trim().slice(0, 48),

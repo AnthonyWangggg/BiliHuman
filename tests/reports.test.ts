@@ -145,9 +145,8 @@ it.each([
 });
 it("only the responder in a two-person question chain gets the live signal", () => {
   const row = (rpid: number, id: string, message: string, parent?: number) => ({
-    threadId: "1",
     id,
-    ...replyInfo({ rpid, parent, content: { message } }),
+    ...replyInfo({ rpid, parent, root: parent ? 1 : 0, content: { message } }),
   });
   const rows = [
     row(1, "1", "@乙号要装嘛"),

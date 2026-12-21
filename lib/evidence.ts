@@ -8,6 +8,7 @@ import {
   repeatedHabit,
   type Habit,
 } from "./habits";
+import { parentId } from "./replies";
 import { uid, guardianByline } from "./data";
 import type { Signal } from "./rules";
 
@@ -46,6 +47,8 @@ const frames = [
 type Frame = (typeof frames)[number][0];
 const detailNames = [
   "metrics",
+  "chineseUsage",
+  "paragraphs",
   "versions",
   "tools",
   "numbered",
@@ -189,7 +192,7 @@ function interaction(
   wording: string,
   feedback: boolean,
 ) {
-  const id = uid(data?.parent_str) ?? uid(data?.parent);
+  const id = parentId(data, thread);
   if (!id || !thread) return {};
   const isParent = (r: any) => (uid(r?.rpid_str) ?? uid(r?.rpid)) === id;
   const parent = isParent(thread)
@@ -601,10 +604,7 @@ export function sample(
       text,
     );
   const reply =
-    !!uid(data.parent_str) ||
-    !!uid(data.parent) ||
-    !!parent ||
-    /^\s*回复\s*@/.test(raw);
+    !!parentId(data, thread) || !!parent || /^\s*回复\s*@/.test(raw);
   if (
     clean.length < 4 &&
     !(reply && /^(?:回)?主人[!~。 ]*$/.test(text)) &&
@@ -647,7 +647,18 @@ export function sample(
     raw.slice(0, 2048),
     reply,
   );
-  const details = detailNames.filter((k) => info[k]);
+  // Preserve actual paragraph separators, independently of quoted dialogue.
+  const paragraphs =
+    text.length >= 200 &&
+    !/摘抄|转载|引用如下|原文如下|歌词|剧本|诗歌|转发自|代码示例|\x60\x60\x60/.test(
+      text,
+    ) &&
+    text.split(/\r?\n[^\S\n]*\n/).filter((p) => p.trim().length >= 20).length >=
+      3 &&
+    text.replace(/\s/g, "").length >= 200;
+  const details = detailNames.filter((k) =>
+    k === "paragraphs" ? paragraphs : info[k],
+  );
   const feedback = !!(
     info.review ||
     info.plan ||
@@ -738,6 +749,13 @@ export function sample(
         text,
       ),
     fish:
+      (!quotedStyle &&
+        /我这(?:一)?条(?:小|大肥|肥)?鱼(?:看|听|说|想|会|已经|都|也|要|才|先|来|装|记|被|真|又|还|忍|今天|可|没|不)/.test(
+          wording,
+        ) &&
+        !/我这条鱼(?:看起来|看上去|不新鲜|没熟)|钓到|红烧|清蒸|鱼塘|鱼竿|鱼缸里/.test(
+          wording,
+        )) ||
       ((performanceCue === "self" || performanceCue === "both") &&
         /本(?:小?鲸鱼?|大?肥鱼|小肥鱼|小?鱼)/.test(wording)) ||
       (!quotedStyle &&
@@ -1273,6 +1291,9 @@ export function evaluate(
     const details = new Set(unique.flatMap((s) => s.details ?? []));
     if (details.has("dash") && !mixedLayout)
       add("评论 · 用破折号承接执行结果或建议", -4);
+    if (details.has("chineseUsage")) add("评论 · 用汉字列出多组用量或费用", -5);
+    if (details.has("paragraphs") && !structured)
+      add("评论 · 长回复分多段并用空行隔开", -4);
     if (details.has("metrics")) add("评论 · 汇报中列出多组具体用量", -5);
     if (details.has("versions")) add("评论 · 对比多个具体版本号", -3);
     if (details.has("numbered")) add("评论 · 用序号分项解答", -4);

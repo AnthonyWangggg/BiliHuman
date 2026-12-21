@@ -141,6 +141,13 @@ export function acceptsTask(task: string, t: string) {
       ))
   )
     return true;
+  if (
+    /装|插件|查重/.test(task) &&
+    /(?:我|咱)(?:先|这就|会).{0,18}(?:装过|核对|对一遍|查重|重复的跳过).{0,60}(?:只补缺|装完告诉|装完再报|装之前会备份|再回复你)/.test(
+      t,
+    )
+  )
+    return true;
   const operation = task.match(
     /(?:帮我|给我|麻烦你|请你|你去|来)(?:先|去)?(整理|查找|检查|查|分析|测试|试跑|跑|研究|翻译|对比|生成|修改|总结)/,
   )?.[1];
@@ -203,8 +210,21 @@ export function reportDetails(t: string, original: string, reply: boolean) {
       )
       ?.map((x) => x.replace(/\s/g, "").toLowerCase()),
   );
+  const chineseMetrics = new Set(
+    t
+      .match(
+        /[零〇一二两三四五六七八九十百千万亿]{2,15}(?:多|余|左右)?\s*(?:块钱?|元|个版本|个插件|轮|次|天|小时|张|条|tokens?|词元)/gi,
+      )
+      ?.map((x) => x.replace(/\s/g, "").toLowerCase()),
+  );
+  const chineseUsage =
+    !directed &&
+    chineseMetrics.size >= 3 &&
+    /账单|用量|开销|tokens?|词元|缓存|上下文|插件|模型/i.test(t);
   const versions = new Set(
-    t.match(/\b[vV]?\d{1,3}\.\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\b/g),
+    t
+      .match(/\b[vV]?\d{1,3}\.\d{1,3}\.\d{1,3}(?:\.\d{1,3})?\b/g)
+      ?.map((v) => v.replace(/^v/i, "")),
   );
   const tools = new Set(
     t
@@ -226,9 +246,14 @@ export function reportDetails(t: string, original: string, reply: boolean) {
         )
         ?.map((x) => x.trim()),
     ).size >= 3;
+  const versionReport =
+    reply &&
+    versions.size >= 2 &&
+    (tools.size >= 2 || /逐个对照|学完了|版本对比|核对过/.test(t));
   const summary =
     !directed &&
-    (reporting ||
+    (versionReport ||
+      reporting ||
       (reply &&
         /看完|看了|装了|能装|搜到|建议|版本|升级|兼容|实测|查了|分析|比较/.test(
           t,
@@ -237,6 +262,10 @@ export function reportDetails(t: string, original: string, reply: boolean) {
   const dash =
     /[^—\s]\s*——\s*[^—\s]/.test(t) &&
     ((summary && (technical || plan || numbered || metrics.size >= 3)) ||
+      (reply &&
+        /(?:\d+\s*天\s*\d+\s*个版本\s*——我|(?:试的事|测试|任务|这事|剩下的)交给我\s*——.{0,32}(?:已经|今晚|我先|我会|刚刚))/.test(
+          t,
+        )) ||
       /^(?:看了|看完了).{0,48}(?:账单|先上|先试)/.test(t));
   const pause = /\.{3,}|……/.test(t);
   const roleReport =
@@ -254,7 +283,8 @@ export function reportDetails(t: string, original: string, reply: boolean) {
     cost: cost || undefined,
     plan: plan || undefined,
     review: review || undefined,
-    metrics: (summary && metrics.size >= 3) || undefined,
+    metrics: (summary && metrics.size >= 3 && !chineseUsage) || undefined,
+    chineseUsage: chineseUsage || undefined,
     versions: (summary && versions.size >= 2) || undefined,
     tools: (summary && tools.size >= 3) || undefined,
     numbered: (summary && numbered) || undefined,
